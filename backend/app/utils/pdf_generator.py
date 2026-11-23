@@ -215,6 +215,8 @@ def generate_interview_pdf(candidate_name, job_title, evaluation_data, responses
         avg_focus = proctor_summary.get("avg_focus")
         if avg_focus is not None:
             proc_data.append(["Avg Reported Focus", f"{avg_focus:.1f}%"])
+        flag_total = proctor_summary.get("integrity_flags", 0)
+        proc_data.append(["Behavioral Integrity Flags", str(flag_total)])
         proc_table = Table(proc_data, colWidths=[250, 120])
         proc_table.setStyle(TableStyle([
             ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#0E7490')),
@@ -234,6 +236,51 @@ def generate_interview_pdf(candidate_name, job_title, evaluation_data, responses
             breakdown = " | ".join(f"{k}: {v}" for k, v in sorted(counts.items()))
             elements.append(Paragraph(f"<b>Event breakdown:</b> {_safe_text(breakdown)}", styles['Normal']))
             elements.append(Spacer(1, 8))
+        flag_counts = proctor_summary.get("flag_counts", {})
+        if flag_counts:
+            flag_breakdown = " | ".join(f"{k.replace('_', ' ')}: {v}" for k, v in sorted(flag_counts.items()))
+            elements.append(Paragraph(
+                f"<b>Integrity flag breakdown:</b> {_safe_text(flag_breakdown)}", styles['Normal']))
+            elements.append(Spacer(1, 4))
+            elements.append(Paragraph(
+                "<i>Behavioral integrity flags (response latency, scripted speech, answer reuse, "
+                "weak follow-ups, audio/gaze anomalies) are review signals, not proof of misconduct. "
+                "They do not count toward the automatic termination limit.</i>",
+                styles['Normal']))
+            elements.append(Spacer(1, 8))
+
+        from app.services.integrity import PLAGIARISM_TYPE_LABELS
+        plagiarism_total = proctor_summary.get("plagiarism_detections", 0)
+        plagiarism_types = proctor_summary.get("plagiarism_types", {})
+        elements.append(Paragraph("Plagiarism &amp; Originality", section_style))
+        elements.append(Paragraph(
+            f"<b>Plagiarism detections: {plagiarism_total}</b>", styles['Normal']))
+        elements.append(Spacer(1, 6))
+        plag_data = [["Detection type", "Count"]]
+        for flag_type, label in sorted(PLAGIARISM_TYPE_LABELS.items()):
+            plag_data.append([_safe_text(label), str(plagiarism_types.get(flag_type, 0))])
+        plag_data.append(["Total", str(plagiarism_total)])
+        plag_table = Table(plag_data, colWidths=[330, 60])
+        plag_table.setStyle(TableStyle([
+            ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#0E7490')),
+            ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
+            ('ALIGN', (1, 0), (1, -1), 'CENTER'),
+            ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+            ('FONTNAME', (0, -1), (-1, -1), 'Helvetica-Bold'),
+            ('FONTSIZE', (0, 0), (-1, -1), 10),
+            ('GRID', (0, 0), (-1, -1), 0.5, colors.HexColor('#E5E7EB')),
+            ('BOTTOMPADDING', (0, 0), (-1, -1), 6),
+            ('TOPPADDING', (0, 0), (-1, -1), 6),
+            ('ROWBACKGROUNDS', (0, 1), (-1, -2), [colors.white, colors.HexColor('#ECFEFF')]),
+        ]))
+        elements.append(plag_table)
+        elements.append(Spacer(1, 6))
+        elements.append(Paragraph(
+            "<i>Plagiarism detections cover verbatim answer reuse across questions and "
+            "scripted/generated speech. They are originality review signals for the hiring "
+            "committee, not proof of misconduct.</i>",
+            styles['Normal']))
+        elements.append(Spacer(1, 10))
         if warnings > 0:
             elements.append(Paragraph(
                 f"<i>Candidate triggered {warnings} proctoring warning(s) during the session. "

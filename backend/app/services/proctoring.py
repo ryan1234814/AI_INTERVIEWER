@@ -10,6 +10,12 @@ from __future__ import annotations
 import logging
 from typing import Any, Dict, List, Optional
 
+from app.services.integrity import (
+    INTEGRITY_FLAG_TYPES,
+    PLAGIARISM_FLAG_TYPES,
+    is_integrity_flag,
+)
+
 logger = logging.getLogger(__name__)
 
 # Event types accepted from the client.
@@ -24,7 +30,7 @@ ALLOWED_EVENT_TYPES = frozenset({
     "tab_visible",
     "warning",
     "heartbeat",
-})
+}) | INTEGRITY_FLAG_TYPES
 
 # Event types that count as a distraction for focus-% purposes.
 DISTRACTED_TYPES = frozenset({
@@ -176,6 +182,10 @@ def summarize_events(events: List[Any]) -> Dict[str, Any]:
     warnings = 0
     device_hits = 0
     distracted_hits = 0
+    flag_hits = 0
+    flag_counts: Dict[str, int] = {}
+    plagiarism_hits = 0
+    plagiarism_types: Dict[str, int] = {}
 
     for ev in events:
         et = str(_get(ev, "event_type") or "").lower()
@@ -189,6 +199,12 @@ def summarize_events(events: List[Any]) -> Dict[str, Any]:
             device_hits += 1
         if et in DISTRACTED_TYPES:
             distracted_hits += 1
+        if et in INTEGRITY_FLAG_TYPES:
+            flag_hits += 1
+            flag_counts[et] = flag_counts.get(et, 0) + 1
+        if et in PLAGIARISM_FLAG_TYPES:
+            plagiarism_hits += 1
+            plagiarism_types[et] = plagiarism_types.get(et, 0) + 1
 
     avg_focus = round(sum(focus_vals) / len(focus_vals), 1) if focus_vals else None
     # Frame-based focus % treats warning-free events as focused.
@@ -205,6 +221,11 @@ def summarize_events(events: List[Any]) -> Dict[str, Any]:
     else:
         integrity = "flagged"
 
+    if flag_hits >= 3:
+        integrity = "flagged"
+    elif flag_hits > 0 and integrity in ("excellent", "good"):
+        integrity = "needs_review"
+
     return {
         "total_events": total,
         "counts": counts,
@@ -214,4 +235,8 @@ def summarize_events(events: List[Any]) -> Dict[str, Any]:
         "avg_focus": avg_focus,
         "focus_pct": focus_pct,
         "integrity": integrity,
+        "integrity_flags": flag_hits,
+        "flag_counts": flag_counts,
+        "plagiarism_detections": plagiarism_hits,
+        "plagiarism_types": plagiarism_types,
     }

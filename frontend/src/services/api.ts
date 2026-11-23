@@ -198,6 +198,10 @@ export interface InterviewDetail {
     avg_focus: number | null;
     focus_pct: number;
     integrity: string;
+    integrity_flags?: number;
+    flag_counts?: Record<string, number>;
+    plagiarism_detections?: number;
+    plagiarism_types?: Record<string, number>;
   } | null;
 }
 
@@ -348,6 +352,10 @@ export interface InterviewAnalytics {
       avg_focus: number | null;
       focus_pct: number;
       integrity: string;
+      integrity_flags?: number;
+      flag_counts?: Record<string, number>;
+      plagiarism_detections?: number;
+      plagiarism_types?: Record<string, number>;
     } | null;
   };
   candidate_history: {

@@ -3,6 +3,7 @@ from typing import Dict, Any, Optional
 import asyncio
 import json
 import logging
+import time
 from datetime import datetime, timezone
 from app.voice.voice_manager import VoiceManager
 from app.config import settings
@@ -10,6 +11,7 @@ from app.database.session import get_db
 from sqlalchemy.orm import Session
 from app.database import crud, models
 from app.services import question_flow
+from app.services import integrity
 from app.utils.deps import get_current_websocket_user, resolve_principal
 
 router = APIRouter()
@@ -254,11 +256,16 @@ async def interview_websocket(
         "current_question": question_flow.opening_question(
             planned, resume_index, answered_count > 0
         ),
+        "question_asked_at": time.monotonic(),
+        "current_is_follow_up": False,
+        "parent_eval": None,
+        "parent_answer": "",
     }
 
     # Send first question immediately on connection
     try:
         first_question = context["current_question"]
+        context["question_asked_at"] = time.monotonic()
         await websocket.send_text(json.dumps({
             "transcript": "",
             "next_question": first_question,
@@ -285,6 +292,7 @@ async def interview_websocket(
     try:
         while True:
             result = {}  # Clear result for each message
+            turn_latency_s = None
             # Receive data from client
             try:
                 message = await websocket.receive()
@@ -302,12 +310,28 @@ async def interview_websocket(
                                     text_data.get("focus_score"),
                                 )
                                 is_warn = proctor_svc.is_warning(clean["event_type"])
+                                is_flag = integrity.is_integrity_flag(clean["event_type"])
+                                extra_flag = None
+                                if clean["event_type"] == "tab_hidden":
+                                    asked_at = context.get("question_asked_at")
+                                    elapsed = (time.monotonic() - asked_at) if asked_at is not None else None
+                                    tab_flag = integrity.suspicious_tab_flag(elapsed)
+                                    if tab_flag:
+                                        extra_flag = tab_flag
+                                        clean["detail"] = (clean["detail"] or "") + f" [{elapsed:.0f}s after question was asked]"
                                 db.add(models.ProctorEvent(
                                     interview_id=interview_id,
                                     event_type=clean["event_type"],
                                     detail=clean["detail"],
                                     focus_score=clean["focus_score"],
                                 ))
+                                if extra_flag:
+                                    db.add(models.ProctorEvent(
+                                        interview_id=interview_id,
+                                        event_type=extra_flag["flag"],
+                                        detail=extra_flag["detail"],
+                                        focus_score=None,
+                                    ))
                                 db.commit()
                                 # Count warnings for this interview to enforce auto-close.
                                 warnings = db.query(models.ProctorEvent).filter(
@@ -325,6 +349,18 @@ async def interview_websocket(
                                             "event_type": clean["event_type"],
                                             "detail": clean["detail"],
                                             "warnings": warnings,
+                                            "owner_id": owner_id,
+                                            "ts": datetime.now(timezone.utc).isoformat(),
+                                        },
+                                    )
+                                for soft in ([{"flag": clean["event_type"], "detail": clean["detail"], "severity": "medium"}] if is_flag else []) + ([extra_flag] if extra_flag else []):
+                                    _audit_event(
+                                        interview_id,
+                                        {
+                                            "event_type": soft["flag"],
+                                            "detail": soft["detail"],
+                                            "severity": soft.get("severity", "medium"),
+                                            "integrity_flag": True,
                                             "owner_id": owner_id,
                                             "ts": datetime.now(timezone.utc).isoformat(),
                                         },
@@ -361,6 +397,8 @@ async def interview_websocket(
                                         "type": "proctor_ack",
                                         "event_type": clean["event_type"],
                                         "is_warn": is_warn,
+                                        "is_integrity_flag": bool(is_flag or extra_flag),
+                                        "integrity_flag": extra_flag["flag"] if extra_flag else (clean["event_type"] if is_flag else None),
                                         "warnings": warnings,
                                         "warnings_remaining": max(proctor_svc.MAX_WARNINGS - warnings, 0),
                                     }))
@@ -388,6 +426,13 @@ async def interview_websocket(
                             return
 
                         transcript = text_data.get("content", "")
+                        turn_latency_s = time.monotonic() - context.get("question_asked_at", time.monotonic())
+                        try:
+                            client_latency_ms = float(text_data.get("response_latency_ms"))
+                            if 0 <= client_latency_ms <= 3_600_000:
+                                turn_latency_s = client_latency_ms / 1000.0
+                        except (TypeError, ValueError):
+                            pass
                         # Redact sensitive transcript data from logs
                         logger.info("--- RECEIVED TRANSCRIPT (len=%d, prefix=%s...) ---", len(transcript), transcript[:60])
 
@@ -424,6 +469,7 @@ async def interview_websocket(
                 elif "bytes" in message and message["bytes"]:
                     # Handle voice mode — audio blob from MediaRecorder
                     data = message["bytes"]
+                    turn_latency_s = time.monotonic() - context.get("question_asked_at", time.monotonic())
                     logger.info("--- RECEIVED AUDIO: %d BYTES ---", len(data))
 
                     # Fetch History for Consistency Checking
@@ -462,6 +508,7 @@ async def interview_websocket(
             is_follow_up = bool(result.get("is_follow_up"))
             is_repeat_turn = bool(result.get("is_repeat"))
             asked_question = context.get("current_question", "")
+            answered_follow_up = bool(context.get("current_is_follow_up"))
 
             # Final guard: never re-send the question that was just asked — UNLESS
             # the candidate explicitly asked for a repeat (is_repeat_turn).
@@ -477,6 +524,7 @@ async def interview_websocket(
             if is_repeat_turn:
                 context["current_question"] = asked_question or next_question
                 logger.info("[WS] Repeat request — echoing Q without advancing")
+                context["question_asked_at"] = time.monotonic()
                 await websocket.send_text(json.dumps({
                     "transcript": transcript,
                     "next_question": context["current_question"],
@@ -499,6 +547,7 @@ async def interview_websocket(
                 context["question_index"] += 1
                 context["follow_ups_remaining"] = settings.MAX_FOLLOW_UPS_PER_QUESTION
             context["current_question"] = next_question
+            context["current_is_follow_up"] = is_follow_up
             logger.info(
                 "[Context] question_index=%d, follow_ups_remaining=%d (follow_up=%s)",
                 context["question_index"], context["follow_ups_remaining"], is_follow_up,
@@ -550,6 +599,49 @@ async def interview_websocket(
                 except Exception as beh_err:
                     logger.warning(f"Behavioral analysis failed: {beh_err}")
 
+                integrity_flags = []
+                try:
+                    sm = behavioral.get("speech_metrics") if isinstance(behavioral, dict) else None
+                    integrity_flags = integrity.evaluate_turn_integrity(
+                        transcript,
+                        turn_latency_s,
+                        sm,
+                        [h.get("answer", "") for h in context.get("history", [])],
+                        is_follow_up_turn=answered_follow_up,
+                        parent_eval=context.get("parent_eval"),
+                        parent_answer=context.get("parent_answer", ""),
+                        followup_eval=eval_data if isinstance(eval_data, dict) else None,
+                    )
+                    for f in integrity_flags:
+                        db.add(models.ProctorEvent(
+                            interview_id=interview_id,
+                            event_type=f["flag"],
+                            detail=f["detail"],
+                            focus_score=None,
+                        ))
+                        _audit_event(
+                            interview_id,
+                            {
+                                "event_type": f["flag"],
+                                "detail": f["detail"],
+                                "severity": f["severity"],
+                                "integrity_flag": True,
+                                "owner_id": owner_id,
+                                "ts": datetime.now(timezone.utc).isoformat(),
+                            },
+                        )
+                    if integrity_flags:
+                        db.commit()
+                        result["integrity_flags"] = integrity_flags
+                        logger.info("[WS] Integrity flags raised: %s", [f["flag"] for f in integrity_flags])
+                except Exception as ie:
+                    logger.warning("Integrity analysis failed: %s", ie)
+                    db.rollback()
+
+                if is_follow_up:
+                    context["parent_eval"] = eval_data if isinstance(eval_data, dict) else None
+                    context["parent_answer"] = transcript
+
                 db_response = models.InterviewResponse(
                     interview_id=interview_id,
                     question_text=current_q,
@@ -593,11 +685,13 @@ async def interview_websocket(
 
             # Reply only once the turn is safely persisted
             if next_question:
+                context["question_asked_at"] = time.monotonic()
                 await websocket.send_text(json.dumps({
                     "transcript": transcript,
                     "next_question": next_question,
                     "evaluation": result.get("evaluation"),
                     "behavioral": result.get("behavioral"),
+                    "integrity_flags": result.get("integrity_flags") or [],
                     "current_index": context["question_index"],
                     "total_questions": context["total_questions"]
                 }))

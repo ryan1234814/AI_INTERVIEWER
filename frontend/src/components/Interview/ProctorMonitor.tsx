@@ -6,6 +6,7 @@ import { useProctoring } from '../../hooks/useProctoring';
 interface Props {
   interviewId: string;
   onTerminated?: (reason: string) => void;
+  onIntegrityFlag?: (flag: { type: string; detail: string }) => void;
 }
 
 type Tone = 'success' | 'warning' | 'danger' | 'neutral';
@@ -35,8 +36,8 @@ function focusColor(pct: number): string {
   return '#ef4444';
 }
 
-const ProctorMonitor: React.FC<Props> = ({ interviewId, onTerminated }) => {
-  const { videoRef, snapshot, startCamera, stopCamera } = useProctoring({ interviewId, onTerminated });
+const ProctorMonitor: React.FC<Props> = ({ interviewId, onTerminated, onIntegrityFlag }) => {
+  const { videoRef, snapshot, startCamera, stopCamera } = useProctoring({ interviewId, onTerminated, onFlag: onIntegrityFlag });
   const style = STATUS_STYLE[snapshot.status] || STATUS_STYLE.unknown;
   const tone = TONE[style.tone];
   const R = 26;

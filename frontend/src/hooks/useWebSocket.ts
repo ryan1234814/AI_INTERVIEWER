@@ -1,15 +1,25 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
+import { getToken } from '../services/api';
+
+export interface IntegrityFlagFrame {
+  flag: string;
+  detail: string;
+  severity?: string;
+}
 
 interface Message {
   transcript?: string;
   next_question?: string;
   evaluation?: any;
   behavioral?: any;
+  integrity_flags?: IntegrityFlagFrame[];
   error?: string;
   status?: string;
   type?: string;
   event_type?: string;
   is_warning?: boolean;
+  is_integrity_flag?: boolean;
+  integrity_flag?: string | null;
   is_repeat?: boolean;
   reason?: string;
   warnings?: number;
@@ -54,7 +64,10 @@ export const useWebSocket = (interviewId: string) => {
         wsBase = `${protocol}//${window.location.host}`;
       }
 
-      const wsUrl = `${wsBase}/ws/interview/${interviewId}`;
+      // A WebSocket handshake carries no Authorization header, so the JWT
+      // rides along as ?token= exactly as the backend handshake expects.
+      const token = getToken();
+      const wsUrl = `${wsBase}/ws/interview/${interviewId}${token ? `?token=${encodeURIComponent(token)}` : ''}`;
       const socket = new WebSocket(wsUrl);
 
       socket.onopen = () => {
@@ -106,9 +119,13 @@ export const useWebSocket = (interviewId: string) => {
     };
   }, [interviewId]);
 
-  const sendText = useCallback((text: string) => {
+  const sendText = useCallback((text: string, meta?: { response_latency_ms?: number }) => {
     if (socketRef.current && socketRef.current.readyState === WebSocket.OPEN) {
-      socketRef.current.send(JSON.stringify({ type: 'text', content: text }));
+      const payload: Record<string, unknown> = { type: 'text', content: text };
+      if (meta?.response_latency_ms != null && Number.isFinite(meta.response_latency_ms)) {
+        payload.response_latency_ms = Math.max(0, Math.round(meta.response_latency_ms));
+      }
+      socketRef.current.send(JSON.stringify(payload));
     }
   }, []);
 

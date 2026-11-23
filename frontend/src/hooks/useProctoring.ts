@@ -10,6 +10,15 @@ import {
   terminationReason,
   type ProctorStatus,
 } from '../utils/proctoring';
+import {
+  frameHash,
+  isFrozenSequence,
+  gazeAversionSuspect,
+  lipSyncSuspect,
+  isSuspiciousTabTiming,
+  FROZEN_FRAMES_NEEDED,
+} from '../utils/integrity';
+import { interviewSignals, secondsSinceQuestion } from '../utils/interviewSignals';
 import { reportProctorEvent } from '../services/api';
 
 export interface ProctorSnapshot {
@@ -110,9 +119,13 @@ interface Options {
   persistenceNeeded?: number;
   /** Called once when warnings exceed the limit and the session must close. */
   onTerminated?: (reason: string) => void;
+  /** Called when a soft integrity flag is raised (gaze, lip-sync, frozen feed, tab timing). */
+  onFlag?: (flag: { type: string; detail: string }) => void;
 }
 
-export function useProctoring({ interviewId, enabled = true, checkIntervalMs = 1500, persistenceNeeded = 2, onTerminated }: Options) {
+const FLAG_COOLDOWN_MS = 30000;
+
+export function useProctoring({ interviewId, enabled = true, checkIntervalMs = 1500, persistenceNeeded = 2, onTerminated, onFlag }: Options) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const faceDetectorRef = useRef<{ detect: (v: HTMLVideoElement) => Promise<Array<{ boundingBox?: DOMRectReadOnly }>> } | null>(null);
@@ -124,6 +137,14 @@ export function useProctoring({ interviewId, enabled = true, checkIntervalMs = 1
   const lastStatus = useRef<ProctorStatus>('unknown');
   const lastHeartbeatAt = useRef(0);
   const mounted = useRef(true);
+
+  const gazeBadCount = useRef(0);
+  const noFaceWhileSpeakingCount = useRef(0);
+  const frameHashes = useRef<string[]>([]);
+  const hashCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const flagCooldowns = useRef<Record<string, number>>({});
+  const onFlagRef = useRef(onFlag);
+  onFlagRef.current = onFlag;
 
   const [snapshot, setSnapshot] = useState<ProctorSnapshot>({
     status: 'unknown',
@@ -213,6 +234,18 @@ export function useProctoring({ interviewId, enabled = true, checkIntervalMs = 1
     }
   }, [interviewId]);
 
+  // Soft integrity flag: logged + surfaced, but never counts toward the
+  // hard-warning termination budget and never fires the termination beep.
+  const raiseFlag = useCallback((type: string, detail: string) => {
+    if (terminatedRef.current) return;
+    const now = Date.now();
+    if (now - (flagCooldowns.current[type] || 0) < FLAG_COOLDOWN_MS) return;
+    flagCooldowns.current[type] = now;
+    try { onFlagRef.current?.({ type, detail }); } catch { /* noop */ }
+    const focusPct = computeFocusPct(focusedFrames.current, totalFrames.current);
+    void logEvent(type, detail, focusPct);
+  }, [logEvent]);
+
   useEffect(() => {
     mounted.current = true;
     if (!enabled) return;
@@ -292,6 +325,41 @@ export function useProctoring({ interviewId, enabled = true, checkIntervalMs = 1
       lastStatus.current = status;
       const focusPct = computeFocusPct(focusedFrames.current, totalFrames.current);
 
+      gazeBadCount.current = status === 'distracted' ? gazeBadCount.current + 1 : 0;
+      if (gazeAversionSuspect(gazeBadCount.current)) {
+        raiseFlag('gaze_aversion', `Looking away from the screen for ${gazeBadCount.current} consecutive checks while being interviewed.`);
+      }
+
+      if (hasVideo && interviewSignals.micSpeechActive && personCount === 0) {
+        noFaceWhileSpeakingCount.current += 1;
+      } else {
+        noFaceWhileSpeakingCount.current = 0;
+      }
+      if (lipSyncSuspect(noFaceWhileSpeakingCount.current)) {
+        raiseFlag('lip_sync_mismatch', 'Candidate voice detected with no face visible in frame — possible lip-sync or identity anomaly.');
+      }
+
+      if (hasVideo && video) {
+        try {
+          let canvas = hashCanvasRef.current;
+          if (!canvas) {
+            canvas = document.createElement('canvas');
+            canvas.width = 16;
+            canvas.height = 12;
+            hashCanvasRef.current = canvas;
+          }
+          const ctx = canvas.getContext('2d', { willReadFrequently: true });
+          if (ctx) {
+            ctx.drawImage(video, 0, 0, 16, 12);
+            frameHashes.current.push(frameHash(ctx.getImageData(0, 0, 16, 12).data));
+            if (frameHashes.current.length > FROZEN_FRAMES_NEEDED + 2) frameHashes.current.shift();
+            if (isFrozenSequence(frameHashes.current)) {
+              raiseFlag('frozen_video', 'Camera frames are byte-identical over an extended period — possible static image or virtual camera feed.');
+            }
+          }
+        } catch { /* frame hashing is best-effort */ }
+      }
+
       const now = Date.now();
       const msSinceLast = now - lastWarningAt.current;
       const fire = shouldTriggerWarning(status, consecutiveBad.current, msSinceLast, persistenceNeeded);
@@ -350,7 +418,15 @@ export function useProctoring({ interviewId, enabled = true, checkIntervalMs = 1
       if (document.visibilityState === 'hidden' && !terminatedRef.current) {
         consecutiveBad.current += 1;
         const focusPct = computeFocusPct(focusedFrames.current, totalFrames.current);
-        void logEvent('tab_hidden', 'candidate left the interview tab', focusPct);
+        const secs = secondsSinceQuestion();
+        const suspicious = isSuspiciousTabTiming(secs);
+        const detail = suspicious
+          ? `candidate left the interview tab ${secs!.toFixed(0)}s after the question was asked`
+          : 'candidate left the interview tab';
+        void logEvent('tab_hidden', detail, focusPct);
+        if (suspicious) {
+          raiseFlag('suspicious_tab_switch', `Left the interview tab ${secs!.toFixed(0)}s after the question — timing consistent with looking up or generating an answer.`);
+        }
         warningsRef.current += 1;
         const count = warningsRef.current;
         if (shouldTerminateSession(count)) {
@@ -398,7 +474,7 @@ export function useProctoring({ interviewId, enabled = true, checkIntervalMs = 1
         streamRef.current = null;
       }
     };
-  }, [enabled, interviewId, checkIntervalMs, persistenceNeeded, startCamera, logEvent]);
+  }, [enabled, interviewId, checkIntervalMs, persistenceNeeded, startCamera, logEvent, raiseFlag]);
 
   return { videoRef, snapshot, startCamera, stopCamera };
 }

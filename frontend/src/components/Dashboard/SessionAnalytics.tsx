@@ -21,6 +21,17 @@ const EVENT_TONE: Record<string, string> = {
   device_detected: 'var(--danger)',
   tab_hidden: 'var(--warning)',
   warning: 'var(--danger)',
+  suspicious_tab_switch: 'var(--danger)',
+  delayed_fluent_response: 'var(--warning)',
+  scripted_answer: 'var(--warning)',
+  answer_reuse: 'var(--warning)',
+  weak_follow_up: 'var(--warning)',
+  early_response: 'var(--warning)',
+  background_voice: 'var(--danger)',
+  whisper_detected: 'var(--warning)',
+  gaze_aversion: 'var(--warning)',
+  lip_sync_mismatch: 'var(--danger)',
+  frozen_video: 'var(--danger)',
 };
 
 const fmtDate = (iso: string | null) =>
@@ -162,7 +173,7 @@ const SessionAnalytics: React.FC<{ interviewId: number }> = ({ interviewId }) =>
           {proctor.summary && proctor.summary.total_events > 0 && (
             <Section
               title="Session integrity timeline"
-              note={`${proctor.summary.warnings} warning${proctor.summary.warnings === 1 ? '' : 's'} · ${proctor.summary.integrity}`}
+              note={`${proctor.summary.warnings} warning${proctor.summary.warnings === 1 ? '' : 's'}${proctor.summary.integrity_flags ? ` · ${proctor.summary.integrity_flags} integrity flag${proctor.summary.integrity_flags === 1 ? '' : 's'}` : ''} · ${proctor.summary.integrity}`}
             >
               <div className="flex gap-[3px] h-6 items-stretch mb-2">
                 {strip.map((e, i) => (
@@ -187,6 +198,20 @@ const SessionAnalytics: React.FC<{ interviewId: number }> = ({ interviewId }) =>
                     </span>
                   ))}
               </div>
+              {proctor.summary.plagiarism_detections != null && (
+                <div className="mt-3 pt-3 border-t flex flex-wrap items-center gap-2" style={{ borderColor: 'var(--border-subtle)' }}>
+                  <span className="text-xs font-semibold" style={{ color: proctor.summary.plagiarism_detections > 0 ? 'var(--warning)' : 'var(--success)' }}>
+                    Plagiarism detections: {proctor.summary.plagiarism_detections}
+                  </span>
+                  {Object.entries(proctor.summary.plagiarism_types ?? {})
+                    .filter(([, v]) => v > 0)
+                    .map(([k, v]) => (
+                      <span key={k} className="chip" style={{ color: 'var(--warning)' }}>
+                        {k.replace(/_/g, ' ')} · {v}
+                      </span>
+                    ))}
+                </div>
+              )}
             </Section>
           )}
         </>

@@ -1,11 +1,28 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Mic, MicOff, Send, MessageSquare, ShieldCheck, AlertCircle, Loader2, Volume2, Download, Check, Bot, User, Repeat, Ban } from 'lucide-react';
+import { Mic, MicOff, Send, MessageSquare, ShieldCheck, AlertCircle, AlertTriangle, Loader2, Volume2, Download, Check, Bot, User, Repeat, Ban } from 'lucide-react';
 import { useWebSocket } from '../../hooks/useWebSocket';
 import { useSpeechSynthesis } from '../../hooks/useSpeechSynthesis';
-import { getInterview, downloadReport } from '../../services/api';
+import { getInterview, downloadReport, reportProctorEvent } from '../../services/api';
+import {
+  flagMessageFor,
+  rmsFromTimeDomain,
+  earlyResponseSuspect,
+  backgroundVoiceSuspect,
+  whisperSuspect,
+  AUDIO_POLL_MS,
+  SPEECH_RMS_THRESHOLD,
+  WHISPER_RMS_THRESHOLD,
+} from '../../utils/integrity';
+import {
+  markQuestionAsked,
+  setMicSpeechActive,
+  setTtsSpeaking,
+  resetInterviewSignals,
+} from '../../utils/interviewSignals';
 import BehavioralInsights from './BehavioralInsights';
 import ProctorMonitor from './ProctorMonitor';
+import IntegrityFlagsPanel, { type IntegrityFlagEntry } from './IntegrityFlagsPanel';
 
 interface Props {
   interviewId: string;
@@ -23,8 +40,25 @@ const InterviewSession: React.FC<Props> = ({ interviewId }) => {
   const [textInput, setTextInput] = useState('');
   const [isDownloading, setIsDownloading] = useState(false);
   const [interimText, setInterimText] = useState('');
+  const [integrityFlags, setIntegrityFlags] = useState<IntegrityFlagEntry[]>([]);
+  const [flagBanner, setFlagBanner] = useState<string | null>(null);
   const isCompletedRef = useRef(false);
   const terminatedRef = useRef(false);
+
+  // Integrity-signal capture state
+  const questionReceivedAtRef = useRef<number | null>(null);
+  const responseLatencyMsRef = useRef<number | null>(null);
+  const lastMarkedQuestionRef = useRef<string>('');
+  const earlyFlaggedRef = useRef(false);
+  const isSpeakingRef = useRef(false);
+  const audioCtxRef = useRef<AudioContext | null>(null);
+  const analyserRef = useRef<AnalyserNode | null>(null);
+  const audioPollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const overlapMsRef = useRef(0);
+  const backgroundMsRef = useRef(0);
+  const whisperLowRef = useRef(0);
+  const whisperTotalRef = useRef(0);
+  const audioFlaggedRef = useRef({ early: false, background: false });
 
   // Load interview details on mount
   useEffect(() => {
@@ -78,6 +112,23 @@ const InterviewSession: React.FC<Props> = ({ interviewId }) => {
     }
   }, []);
 
+  // --- Mic energy analysis: early response / background voice / whispers ---
+  const stopAudioAnalysis = useCallback(() => {
+    if (audioPollRef.current) {
+      clearInterval(audioPollRef.current);
+      audioPollRef.current = null;
+    }
+    if (audioCtxRef.current) {
+      void audioCtxRef.current.close().catch(() => undefined);
+      audioCtxRef.current = null;
+    }
+    analyserRef.current = null;
+    overlapMsRef.current = 0;
+    backgroundMsRef.current = 0;
+    whisperLowRef.current = 0;
+    whisperTotalRef.current = 0;
+  }, []);
+
   const handleTerminated = useCallback((reason: string) => {
     if (terminatedRef.current) return;
     terminatedRef.current = true;
@@ -88,11 +139,119 @@ const InterviewSession: React.FC<Props> = ({ interviewId }) => {
     isRecordingRef.current = false;
     setIsProcessing(false);
     clearAllTimers();
+    stopAudioAnalysis();
+    setMicSpeechActive(false);
     try { cancel?.(); } catch { /* noop */ }
     if (recognitionRef.current) try { recognitionRef.current.stop(); } catch { /* ok */ }
     if (mediaRecorderRef.current?.state !== 'inactive') try { mediaRecorderRef.current?.stop(); } catch { /* ok */ }
     if (mediaStreamRef.current) { mediaStreamRef.current.getTracks().forEach((t) => t.stop()); mediaStreamRef.current = null; }
-  }, [cancel, clearAllTimers]);
+  }, [cancel, clearAllTimers, stopAudioAnalysis]);
+
+  // --- Integrity flags: unified live banner + sidebar log ---
+  const addIntegrityFlag = useCallback((type: string, detail: string, severity?: string) => {
+    const entry: IntegrityFlagEntry = { type, detail, at: Date.now(), severity };
+    setIntegrityFlags((prev) => [...prev.slice(-19), entry]);
+    const msg = flagMessageFor(type);
+    setFlagBanner(msg);
+    window.setTimeout(() => {
+      setFlagBanner((b) => (b === msg ? null : b));
+    }, 8000);
+  }, []);
+
+  const reportIntegrityEvent = useCallback((type: string, detail: string) => {
+    addIntegrityFlag(type, detail);
+    void reportProctorEvent(Number(interviewId), { event_type: type, detail }).then((res) => {
+      if (res?.terminated) {
+        handleTerminated(res.reason || 'Interview terminated after repeated proctoring warnings.');
+      }
+    });
+  }, [interviewId, addIntegrityFlag, handleTerminated]);
+
+  const reportIntegrityEventRef = useRef(reportIntegrityEvent);
+  reportIntegrityEventRef.current = reportIntegrityEvent;
+
+  // Server-side detectors (latency / scripted speech / reuse / weak follow-up)
+  // arrive on the turn reply; surface them as live flagged warnings too.
+  useEffect(() => {
+    const latest: any = messages[messages.length - 1];
+    const flags = latest?.integrity_flags;
+    if (Array.isArray(flags)) {
+      flags.forEach((f: any) => {
+        if (f?.flag) addIntegrityFlag(f.flag, f.detail || '', f.severity);
+      });
+    }
+  }, [messages, addIntegrityFlag]);
+
+  // New question baseline for latency / early-response / tab-timing signals.
+  // Independent of TTS support so the clocks start even in text-only browsers.
+  useEffect(() => {
+    const latest: any = messages[messages.length - 1];
+    const q = latest?.next_question;
+    if (!q || latest?.status === 'completed' || isCompletedRef.current || terminatedRef.current) return;
+    if (q === lastMarkedQuestionRef.current && !latest?.is_repeat) return;
+    lastMarkedQuestionRef.current = q;
+    markQuestionAsked();
+    questionReceivedAtRef.current = Date.now();
+    responseLatencyMsRef.current = null;
+    earlyFlaggedRef.current = false;
+    audioFlaggedRef.current = { early: false, background: false };
+  }, [messages]);
+
+  useEffect(() => {
+    isSpeakingRef.current = isSpeaking;
+    setTtsSpeaking(isSpeaking);
+    if (!isSpeaking) overlapMsRef.current = 0;
+  }, [isSpeaking]);
+
+  // --- Mic energy analysis: early response / background voice / whispers ---
+  const startAudioAnalysis = useCallback((stream: MediaStream) => {
+    stopAudioAnalysis();
+    try {
+      const Ctx = (window as any).AudioContext || (window as any).webkitAudioContext;
+      if (!Ctx) return;
+      const ctx: AudioContext = new Ctx();
+      const source = ctx.createMediaStreamSource(stream);
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 1024;
+      source.connect(analyser);
+      audioCtxRef.current = ctx;
+      analyserRef.current = analyser;
+      const data = new Uint8Array(analyser.fftSize);
+      audioPollRef.current = setInterval(() => {
+        const node = analyserRef.current;
+        if (!node) return;
+        node.getByteTimeDomainData(data);
+        const rms = rmsFromTimeDomain(data);
+
+        if (isSpeakingRef.current) {
+          overlapMsRef.current = rms > SPEECH_RMS_THRESHOLD ? overlapMsRef.current + AUDIO_POLL_MS : 0;
+          if (earlyResponseSuspect(overlapMsRef.current) && !audioFlaggedRef.current.early) {
+            audioFlaggedRef.current.early = true;
+            reportIntegrityEventRef.current('early_response', 'Microphone picked up sustained speech while the interviewer was still asking the question.');
+          }
+        } else {
+          overlapMsRef.current = 0;
+        }
+
+        if (isRecordingRef.current && recognitionRef.current && !hasSpeechRef.current) {
+          backgroundMsRef.current = rms > SPEECH_RMS_THRESHOLD ? backgroundMsRef.current + AUDIO_POLL_MS : 0;
+          if (backgroundVoiceSuspect(backgroundMsRef.current, false) && !audioFlaggedRef.current.background) {
+            audioFlaggedRef.current.background = true;
+            reportIntegrityEventRef.current('background_voice', 'Sustained voice-level audio detected before any candidate speech was transcribed — possible second voice or background coaching.');
+          }
+        } else {
+          backgroundMsRef.current = 0;
+        }
+
+        if (hasSpeechRef.current) {
+          whisperTotalRef.current += 1;
+          if (rms < WHISPER_RMS_THRESHOLD) whisperLowRef.current += 1;
+        }
+      }, AUDIO_POLL_MS);
+    } catch {
+      stopAudioAnalysis();
+    }
+  }, [stopAudioAnalysis]);
 
   // Handle new messages from backend — clear processing and detect completion
   useEffect(() => {
@@ -152,9 +311,21 @@ const InterviewSession: React.FC<Props> = ({ interviewId }) => {
     // Check if Web Speech API captured text
     const webSpeechTranscript = transcriptBufferRef.current.trim();
 
+    if (webSpeechTranscript && whisperSuspect(
+      whisperLowRef.current,
+      whisperTotalRef.current,
+      webSpeechTranscript.split(/\s+/).length,
+    )) {
+      reportIntegrityEventRef.current('whisper_detected', 'Words were transcribed while microphone energy stayed at whisper level for most of the answer.');
+    }
+    stopAudioAnalysis();
+    setMicSpeechActive(false);
+
     if (webSpeechTranscript) {
       console.log('[MIC] Sending Web Speech transcript:', webSpeechTranscript);
-      sendText(webSpeechTranscript);
+      sendText(webSpeechTranscript, {
+        response_latency_ms: responseLatencyMsRef.current ?? undefined,
+      });
     } else {
       // Fallback: send recorded audio blob for backend Groq Whisper STT
       const audioBlob = new Blob(audioChunksRef.current, { type: 'audio/webm' });
@@ -173,7 +344,7 @@ const InterviewSession: React.FC<Props> = ({ interviewId }) => {
     audioChunksRef.current = [];
     hasSpeechRef.current = false;
     setInterimText('');
-  }, [clearAllTimers, sendText, sendAudio]);
+  }, [clearAllTimers, sendText, sendAudio, stopAudioAnalysis]);
 
   // --- Initialize SpeechRecognition (for real-time interim display + transcript capture) ---
   useEffect(() => {
@@ -189,6 +360,10 @@ const InterviewSession: React.FC<Props> = ({ interviewId }) => {
         // Speech detected — cancel the 10s no-speech timer
         if (!hasSpeechRef.current) {
           hasSpeechRef.current = true;
+          setMicSpeechActive(true);
+          if (questionReceivedAtRef.current != null && responseLatencyMsRef.current == null) {
+            responseLatencyMsRef.current = Date.now() - questionReceivedAtRef.current;
+          }
           if (noSpeechTimerRef.current) {
             clearTimeout(noSpeechTimerRef.current);
             noSpeechTimerRef.current = null;
@@ -205,6 +380,11 @@ const InterviewSession: React.FC<Props> = ({ interviewId }) => {
           } else {
             interim += text;
           }
+        }
+
+        if ((finalTranscript.trim() || interim.trim()) && isSpeakingRef.current && !earlyFlaggedRef.current) {
+          earlyFlaggedRef.current = true;
+          reportIntegrityEventRef.current('early_response', 'Candidate began answering before the question finished playing.');
         }
 
         // Show interim results for visual feedback
@@ -269,11 +449,13 @@ const InterviewSession: React.FC<Props> = ({ interviewId }) => {
 
     return () => {
       clearAllTimers();
+      stopAudioAnalysis();
+      resetInterviewSignals();
       if (recognitionRef.current) {
         try { recognitionRef.current.stop(); } catch (e) { /* ok */ }
       }
     };
-  }, [finalizeAndSend, clearAllTimers]);
+  }, [finalizeAndSend, clearAllTimers, stopAudioAnalysis]);
 
   // --- Start recording: MediaRecorder + SpeechRecognition ---
   const startRecording = useCallback(async () => {
@@ -307,6 +489,9 @@ const InterviewSession: React.FC<Props> = ({ interviewId }) => {
       recorder.start(1000); // 1s chunks
       mediaRecorderRef.current = recorder;
       console.log(`[MIC] MediaRecorder started (${mimeType})`);
+
+      audioFlaggedRef.current = { early: false, background: false };
+      startAudioAnalysis(stream);
 
       // 2. Start SpeechRecognition for real-time feedback
       if (recognitionRef.current) {
@@ -344,7 +529,7 @@ const InterviewSession: React.FC<Props> = ({ interviewId }) => {
         setTextMode(true);
       }
     }
-  }, [finalizeAndSend]);
+  }, [finalizeAndSend, startAudioAnalysis]);
 
   // --- Stop recording manually ---
   const stopRecording = useCallback(() => {
@@ -540,6 +725,25 @@ const InterviewSession: React.FC<Props> = ({ interviewId }) => {
           </span>
         </div>
       </div>
+
+      {/* Live integrity flag warning */}
+      <AnimatePresence>
+        {flagBanner && !terminated && (
+          <motion.div
+            key={flagBanner}
+            initial={{ opacity: 0, y: -6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.2 }}
+            className="flex items-start gap-2 px-4 py-3 rounded-xl text-sm font-medium"
+            style={{ background: 'var(--warning-subtle)', border: '1px solid var(--warning-border)', color: 'var(--warning)' }}
+            role="alert"
+          >
+            <AlertTriangle className="w-4.5 h-4.5 shrink-0 mt-0.5" />
+            <span>{flagBanner}</span>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Progress */}
       {!isCompleted && (
@@ -774,7 +978,13 @@ const InterviewSession: React.FC<Props> = ({ interviewId }) => {
 
         {/* Sidebar */}
         <div className="space-y-4">
-          <ProctorMonitor interviewId={interviewId} onTerminated={handleTerminated} />
+          <ProctorMonitor
+            interviewId={interviewId}
+            onTerminated={handleTerminated}
+            onIntegrityFlag={(f) => addIntegrityFlag(f.type, f.detail)}
+          />
+
+          <IntegrityFlagsPanel flags={integrityFlags} />
 
           {/* Candidate skills */}
           <div className="panel rounded-xl p-5 space-y-3">
