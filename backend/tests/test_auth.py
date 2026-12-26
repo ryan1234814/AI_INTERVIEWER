@@ -439,3 +439,18 @@ def test_assessment_examples_are_seeded_once_per_account(client):
 
     second = client.get("/api/v1/features/assessments", headers=headers)
     assert {item["id"] for item in second.json()} == first_ids
+
+
+def test_assessment_examples_fill_gaps_without_overwriting_custom_tasks(client):
+    account = signup(client, "custom-examples@test.com").json()
+    headers = auth_header(account["access_token"])
+    custom = client.post(
+        "/api/v1/features/assessments",
+        json={"title": "My custom exercise", "instructions": "Use a clear explanation."},
+        headers=headers,
+    )
+    assert custom.status_code == 200
+
+    tasks = client.get("/api/v1/features/assessments", headers=headers).json()
+    assert len(tasks) == 4
+    assert "My custom exercise" in {item["title"] for item in tasks}

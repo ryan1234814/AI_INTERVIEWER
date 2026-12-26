@@ -149,10 +149,12 @@ def create_assessment(payload: TaskIn, db: Session = Depends(get_db), user: mode
 @router.get("/assessments")
 def list_assessments(db: Session = Depends(get_db), user: models.User = Depends(get_current_user)):
     query = db.query(models.AssessmentTask).filter(models.AssessmentTask.user_id == user.id)
-    if query.count() == 0:
-        # Give existing accounts a useful starting point without duplicating
+    existing_titles = {title for (title,) in query.with_entities(models.AssessmentTask.title).all()}
+    missing = [template for template in DEFAULT_ASSESSMENT_TEMPLATES if template["title"] not in existing_titles]
+    if missing:
+        # Give every account the complete starter set without duplicating
         # anything after the first request. User-created tasks are untouched.
-        db.add_all([models.AssessmentTask(user_id=user.id, **template) for template in DEFAULT_ASSESSMENT_TEMPLATES])
+        db.add_all([models.AssessmentTask(user_id=user.id, **template) for template in missing])
         db.commit()
     return query.order_by(models.AssessmentTask.id.desc()).all()
 
