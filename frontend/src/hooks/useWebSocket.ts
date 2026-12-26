@@ -11,6 +11,8 @@ interface Message {
   transcript?: string;
   next_question?: string;
   evaluation?: any;
+  answer_feedback?: string;
+  feedback?: string;
   behavioral?: any;
   integrity_flags?: IntegrityFlagFrame[];
   error?: string;
@@ -21,8 +23,10 @@ interface Message {
   is_integrity_flag?: boolean;
   integrity_flag?: string | null;
   is_repeat?: boolean;
+  is_follow_up?: boolean;
   reason?: string;
   warnings?: number;
+  warnings_remaining?: number;
   // Backend progress: index of the planned question just answered.
   current_index?: number;
   total_questions?: number;

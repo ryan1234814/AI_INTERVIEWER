@@ -59,6 +59,14 @@ class VoiceManager:
 
             logger.info(f"[VoiceManager] Transcribed: {transcript[:80]}")
 
+            if question_flow.is_thinking_request(transcript):
+                return {
+                    "type": "thinking_ack",
+                    "status": "thinking",
+                    "transcript": transcript,
+                    "feedback": "Absolutely — take your time. I’ll wait here until you’re ready.",
+                }
+
             # Run AI agent to evaluate and generate next question
             ai_response = await self.run_agent(transcript, interview_context)
             ai_response["transcript"] = transcript

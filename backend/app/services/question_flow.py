@@ -57,6 +57,38 @@ REPEAT_REQUEST_PHRASES = [
     "ask again",
 ]
 
+# Short, explicit requests for thinking time.  We intentionally keep this
+# conservative: a substantive answer that happens to contain "think" must
+# still be scored normally.
+THINKING_REQUEST_PHRASES = [
+    "give me a moment",
+    "give me a minute",
+    "give me some time",
+    "let me think",
+    "let me take a moment",
+    "let me take a minute",
+    "i need a moment",
+    "i need a minute",
+    "can i take a moment",
+    "can i take a minute",
+    "just a moment",
+    "hold on a moment",
+    "one moment please",
+]
+
+
+def is_thinking_request(text: str) -> bool:
+    """Return True for a brief, explicit request to pause before answering."""
+    t = re.sub(r"[^a-z0-9 ]+", " ", (text or "").lower()).strip()
+    if not t:
+        return False
+    if any(phrase in t for phrase in THINKING_REQUEST_PHRASES):
+        # Do not swallow a real answer which starts with a polite pause and
+        # continues into a substantive response.
+        words = t.split()
+        return len(words) <= 12
+    return t in {"a moment", "a minute", "one second", "just a second", "let me think"}
+
 
 def is_repeat_request(text: str) -> bool:
     """True when the candidate is asking to hear the question again."""

@@ -437,6 +437,18 @@ async def interview_websocket(
                         # Redact sensitive transcript data from logs
                         logger.info("--- RECEIVED TRANSCRIPT (len=%d, prefix=%s...) ---", len(transcript), transcript[:60])
 
+                        if question_flow.is_thinking_request(transcript):
+                            await websocket.send_text(json.dumps({
+                                "type": "thinking_ack",
+                                "status": "thinking",
+                                "transcript": transcript,
+                                "feedback": "Absolutely — take your time. I’ll wait here until you’re ready.",
+                                "next_question": context.get("current_question", ""),
+                                "current_index": context["question_index"],
+                                "total_questions": context["total_questions"],
+                            }))
+                            continue
+
                         # Fetch History for Consistency Checking
                         responses = db.query(models.InterviewResponse).filter(
                             models.InterviewResponse.interview_id == interview_id,
@@ -503,6 +515,20 @@ async def interview_websocket(
                 await websocket.send_text(json.dumps({"error": result["error"]}))
                 continue
 
+            # A thinking request is a pause, not an answer: do not score it,
+            # advance the question index, or write an InterviewResponse row.
+            if result.get("type") == "thinking_ack":
+                await websocket.send_text(json.dumps({
+                    "type": "thinking_ack",
+                    "status": "thinking",
+                    "transcript": result.get("transcript", ""),
+                    "feedback": result.get("feedback", "Absolutely — take your time. I’ll wait here until you’re ready."),
+                    "next_question": context.get("current_question", ""),
+                    "current_index": context["question_index"],
+                    "total_questions": context["total_questions"],
+                }))
+                continue
+
             # Sequence the next question (for BOTH text and audio paths)
             next_question = result.get("next_question", "")
             transcript = result.get("transcript", "")
@@ -530,6 +556,7 @@ async def interview_websocket(
                     "transcript": transcript,
                     "next_question": context["current_question"],
                     "evaluation": result.get("evaluation"),
+                    "answer_feedback": (result.get("evaluation") or {}).get("feedback") if isinstance(result.get("evaluation"), dict) else None,
                     "is_repeat": True,
                     "current_index": context["question_index"],
                     "total_questions": context["total_questions"],
@@ -691,6 +718,7 @@ async def interview_websocket(
                     "transcript": transcript,
                     "next_question": next_question,
                     "evaluation": result.get("evaluation"),
+                    "answer_feedback": (result.get("evaluation") or {}).get("feedback") if isinstance(result.get("evaluation"), dict) else None,
                     "behavioral": result.get("behavioral"),
                     "integrity_flags": result.get("integrity_flags") or [],
                     "current_index": context["question_index"],

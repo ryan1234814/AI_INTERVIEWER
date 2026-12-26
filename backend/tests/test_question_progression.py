@@ -55,6 +55,16 @@ def test_is_repeat_detects_verbatim_and_rephrased_reasks():
     assert not question_flow.is_repeat(q, "Tell me about your testing strategy.")
 
 
+def test_thinking_requests_are_pauses_not_answers():
+    assert question_flow.is_thinking_request("Could you give me a moment, please?")
+    assert question_flow.is_thinking_request("let me think")
+    assert question_flow.is_thinking_request("Can I take a minute?")
+    assert not question_flow.is_thinking_request(
+        "Let me think about that. I designed a Python service with Redis and PostgreSQL."
+    )
+    assert not question_flow.is_thinking_request("I think caching is useful here because it reduces latency.")
+
+
 def test_repeating_probe_rotates_instead_of_repeating():
     picks = [question_flow.rotating_probe(i) for i in range(1, 6)]
     assert all(a != b for a, b in zip(picks, picks[1:])), "probes must not repeat back to back"

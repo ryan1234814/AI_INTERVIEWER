@@ -42,6 +42,7 @@ const InterviewSession: React.FC<Props> = ({ interviewId }) => {
   const [interimText, setInterimText] = useState('');
   const [integrityFlags, setIntegrityFlags] = useState<IntegrityFlagEntry[]>([]);
   const [flagBanner, setFlagBanner] = useState<string | null>(null);
+  const [thinkingMode, setThinkingMode] = useState(false);
   const isCompletedRef = useRef(false);
   const terminatedRef = useRef(false);
 
@@ -259,6 +260,12 @@ const InterviewSession: React.FC<Props> = ({ interviewId }) => {
       const latest: any = messages[messages.length - 1];
       if (latest.next_question || latest.error) {
         setIsProcessing(false);
+      }
+      if (latest.type === 'thinking_ack') {
+        setThinkingMode(true);
+        setIsProcessing(false);
+      } else if (latest.transcript && latest.type !== 'thinking_ack') {
+        setThinkingMode(false);
       }
       // Proctor auto-close from the backend.
       if (latest.type === 'proctor_terminate' || latest.status === 'terminated') {
@@ -624,6 +631,7 @@ const InterviewSession: React.FC<Props> = ({ interviewId }) => {
   }, [messages, speak, isSupported, textMode, startRecording, clearAllTimers]);
 
   const latestMsg = messages[messages.length - 1];
+  const latestThinkingMessage = latestMsg?.type === 'thinking_ack' ? latestMsg : null;
   // Show completion message if completed, otherwise the current question.
   // Resolution order deliberately avoids the first stored response: falling back
   // to it made the screen look stuck on question 1.
@@ -796,6 +804,26 @@ const InterviewSession: React.FC<Props> = ({ interviewId }) => {
                   {currentQuestion}
                 </motion.p>
               </div>
+
+              {latestThinkingMessage && (
+                <motion.div
+                  initial={{ opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  className="rounded-xl p-4 flex items-start gap-3"
+                  style={{ background: 'var(--accent-subtle)', border: '1px solid var(--accent-border)' }}
+                  role="status"
+                >
+                  <div className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0" style={{ background: 'var(--accent)', color: '#111522' }}>
+                    <Loader2 className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <p className="text-sm font-semibold" style={{ color: 'var(--accent-text)' }}>Take your time</p>
+                    <p className="text-xs mt-1 leading-relaxed" style={{ color: 'var(--foreground-secondary)' }}>
+                      {latestThinkingMessage.feedback || 'I’ll wait here until you’re ready. There’s no rush.'}
+                    </p>
+                  </div>
+                </motion.div>
+              )}
 
               {/* Voice visualization / status */}
               <div className="h-32 flex flex-col items-center justify-center gap-3">
@@ -1045,6 +1073,15 @@ const InterviewSession: React.FC<Props> = ({ interviewId }) => {
                     <p className="text-xs leading-relaxed" style={{ color: 'var(--danger)' }}>{msg.error}</p>
                   </div>
                 );
+                if (msg.type === 'thinking_ack') return (
+                  <div key={i} className="flex items-start gap-2 p-3 rounded-lg" style={{ background: 'var(--accent-subtle)', border: '1px solid var(--accent-border)' }}>
+                    <Bot className="w-3.5 h-3.5 mt-0.5 shrink-0" style={{ color: 'var(--accent-text)' }} />
+                    <p className="text-xs leading-relaxed" style={{ color: 'var(--foreground-secondary)' }}>
+                      <span className="font-semibold" style={{ color: 'var(--accent-text)' }}>Interviewer · </span>
+                      {msg.feedback || 'Take your time — I’ll wait here.'}
+                    </p>
+                  </div>
+                );
                 if (msg.transcript) return (
                   <div key={i} className="space-y-2">
                     {/* User message */}
@@ -1059,7 +1096,7 @@ const InterviewSession: React.FC<Props> = ({ interviewId }) => {
                     {/* AI insight */}
                     {msg.evaluation && (
                       <div className="ml-7 space-y-1.5 pl-3 border-l" style={{ borderColor: 'var(--border-subtle)' }}>
-                        <span className="label-eyebrow">AI insight</span>
+                        <span className="label-eyebrow">Interviewer feedback</span>
                         <div className="text-[11px] p-2.5 rounded-lg" style={{ background: 'var(--overlay-lighter)', border: '1px solid var(--border-subtle)', color: 'var(--foreground-secondary)' }}>
                           {typeof msg.evaluation === 'object' && (
                             <div className="flex items-center gap-2 mb-1.5">
@@ -1073,8 +1110,13 @@ const InterviewSession: React.FC<Props> = ({ interviewId }) => {
                             </div>
                           )}
                           <p className="italic">
-                            &ldquo;{typeof msg.evaluation === 'object' ? msg.evaluation.feedback : msg.evaluation}&rdquo;
+                            &ldquo;{msg.answer_feedback || (typeof msg.evaluation === 'object' ? msg.evaluation.feedback : msg.evaluation)}&rdquo;
                           </p>
+                          {msg.next_question && (
+                            <p className="mt-2 text-[10px] not-italic" style={{ color: 'var(--accent-text)' }}>
+                              {msg.is_follow_up ? 'Follow-up question selected to go deeper into your answer.' : 'Moving to the next question.'}
+                            </p>
+                          )}
                         </div>
                       </div>
                     )}
