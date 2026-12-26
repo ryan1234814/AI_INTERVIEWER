@@ -10,6 +10,30 @@ from app.utils.deps import get_current_user, assert_owner
 
 router = APIRouter()
 
+DEFAULT_ASSESSMENT_TEMPLATES = [
+    {
+        "title": "Build a resilient rate limiter",
+        "task_type": "coding",
+        "instructions": "Implement a per-user rate limiter for an API. Explain your data structure, how you handle concurrent requests, and what changes when the service runs on multiple instances. Include complexity and one failure-mode test.",
+        "starter_code": "function allowRequest(userId, nowMs) {\n  // return true when the request is allowed\n}\n",
+        "rubric": [{"name": "Correctness", "weight": 40}, {"name": "Concurrency and scale", "weight": 30}, {"name": "Testing", "weight": 20}, {"name": "Clarity", "weight": 10}],
+    },
+    {
+        "title": "Prioritize a mobile onboarding roadmap",
+        "task_type": "case_study",
+        "instructions": "Activation fell from 42% to 31% after a new mobile signup flow shipped. Propose a two-week investigation and a six-week roadmap. State the questions you would ask, metrics you would instrument, trade-offs you would make, and how you would decide whether to roll back.",
+        "starter_code": "",
+        "rubric": [{"name": "Problem framing", "weight": 30}, {"name": "Evidence and metrics", "weight": 30}, {"name": "Prioritization", "weight": 25}, {"name": "Communication", "weight": 15}],
+    },
+    {
+        "title": "Write a clear incident update",
+        "task_type": "writing",
+        "instructions": "Draft a customer-facing update for a 45-minute outage caused by an expired certificate. Include what happened, customer impact, current status, immediate mitigation, and the follow-up action. Keep it under 180 words and avoid unsupported promises.",
+        "starter_code": "",
+        "rubric": [{"name": "Accuracy", "weight": 35}, {"name": "Clarity and tone", "weight": 30}, {"name": "Actionability", "weight": 25}, {"name": "Brevity", "weight": 10}],
+    },
+]
+
 class RubricIn(BaseModel):
     name: str = "Default role rubric"
     job_id: Optional[int] = None
@@ -124,7 +148,13 @@ def create_assessment(payload: TaskIn, db: Session = Depends(get_db), user: mode
 
 @router.get("/assessments")
 def list_assessments(db: Session = Depends(get_db), user: models.User = Depends(get_current_user)):
-    return db.query(models.AssessmentTask).filter(models.AssessmentTask.user_id == user.id).order_by(models.AssessmentTask.id.desc()).all()
+    query = db.query(models.AssessmentTask).filter(models.AssessmentTask.user_id == user.id)
+    if query.count() == 0:
+        # Give existing accounts a useful starting point without duplicating
+        # anything after the first request. User-created tasks are untouched.
+        db.add_all([models.AssessmentTask(user_id=user.id, **template) for template in DEFAULT_ASSESSMENT_TEMPLATES])
+        db.commit()
+    return query.order_by(models.AssessmentTask.id.desc()).all()
 
 @router.post("/assessments/{task_id}/submissions")
 def submit_assessment(task_id: int, payload: SubmissionIn, db: Session = Depends(get_db), user: models.User = Depends(get_current_user)):

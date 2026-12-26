@@ -424,3 +424,18 @@ def test_security_headers_and_assessment_submission_edge_cases(client):
     )
     assert listed.status_code == 200
     assert len(listed.json()) == 1
+
+
+def test_assessment_examples_are_seeded_once_per_account(client):
+    account = signup(client, "examples@test.com").json()
+    headers = auth_header(account["access_token"])
+
+    first = client.get("/api/v1/features/assessments", headers=headers)
+    assert first.status_code == 200
+    examples = first.json()
+    assert len(examples) == 3
+    assert {item["task_type"] for item in examples} == {"coding", "case_study", "writing"}
+    first_ids = {item["id"] for item in examples}
+
+    second = client.get("/api/v1/features/assessments", headers=headers)
+    assert {item["id"] for item in second.json()} == first_ids
