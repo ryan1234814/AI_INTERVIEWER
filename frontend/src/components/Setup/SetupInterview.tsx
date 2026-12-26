@@ -37,6 +37,9 @@ const SetupInterview: React.FC<Props> = ({ onSuccess }) => {
     candidate_email: '',
     num_questions: '5',
     goal: 'Standard Technical Interview',
+    mode: 'assessment',
+    language: 'en',
+    consent_recording: false,
   });
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
@@ -68,6 +71,10 @@ const SetupInterview: React.FC<Props> = ({ onSuccess }) => {
       data.append('candidate_email', formData.candidate_email);
       data.append('num_questions', formData.num_questions);
       data.append('goal', formData.goal);
+      data.append('mode', formData.mode);
+      data.append('language', formData.language);
+      data.append('consent_recording', String(formData.consent_recording));
+      data.append('accessibility_json', JSON.stringify({ captions: true, text_mode: false }));
 
       const response = await setupInterview(data);
       onSuccess(response);
@@ -275,6 +282,26 @@ const SetupInterview: React.FC<Props> = ({ onSuccess }) => {
                     );
                   })}
                 </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="space-y-1.5">
+                  <label className="label-eyebrow">Session mode</label>
+                  <select name="mode" value={formData.mode} onChange={handleInputChange} className="input theme-select appearance-none">
+                    <option value="assessment">Hiring assessment</option>
+                    <option value="practice">Candidate practice</option>
+                  </select>
+                </div>
+                <div className="space-y-1.5">
+                  <label className="label-eyebrow">Interview language</label>
+                  <select name="language" value={formData.language} onChange={handleInputChange} className="input theme-select appearance-none">
+                    <option value="en">English</option><option value="hi">Hindi</option><option value="es">Spanish</option><option value="fr">French</option>
+                  </select>
+                </div>
+                <label className="flex items-center gap-2 text-sm self-end pb-2" style={{ color: 'var(--foreground-secondary)' }}>
+                  <input type="checkbox" checked={formData.consent_recording} onChange={e => setFormData(p => ({ ...p, consent_recording: e.target.checked }))} />
+                  Record with consent
+                </label>
               </div>
 
               <div className="space-y-1.5">

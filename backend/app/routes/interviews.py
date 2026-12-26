@@ -96,6 +96,9 @@ async def list_interviews(
             "started_at": str(interview.started_at) if interview.started_at else None,
             "job_title": job.title if job else "Unknown",
             "candidate_name": candidate.name if candidate else "Unknown",
+            "mode": interview.mode or "assessment",
+            "review_status": interview.review_status or "unreviewed",
+            "decision": interview.recruiter_decision,
         })
     return {"interviews": results}
 
@@ -133,6 +136,13 @@ async def get_interview(
     return {
         "id": interview.id,
         "status": interview.status,
+        "mode": interview.mode or "assessment",
+        "language": interview.language or "en",
+        "accessibility": interview.accessibility or {},
+        "recording_available": bool(interview.recording_path),
+        "review_status": interview.review_status or "unreviewed",
+        "recruiter_decision": interview.recruiter_decision,
+        "recruiter_notes": interview.recruiter_notes,
         "total_questions": interview.total_questions,
         "current_question_index": interview.current_question_index,
         "planned_questions": question_flow.parse_planned(interview.planned_questions),
@@ -334,6 +344,11 @@ async def setup_interview(
     candidate_email: str = Form("candidate@example.com"),
     num_questions: int = Form(5),
     goal: str = Form("Standard Technical Interview"),
+    mode: str = Form("assessment"),
+    language: str = Form("en"),
+    consent_recording: bool = Form(False),
+    accessibility_json: str = Form("{}"),
+    proctor_policy_json: str = Form("{}"),
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user),
 ):
@@ -434,6 +449,11 @@ async def setup_interview(
         if not questions:
             raise HTTPException(status_code=500, detail="Unable to generate interview questions")
 
+        try:
+            accessibility = json.loads(accessibility_json or "{}")
+            proctor_policy = json.loads(proctor_policy_json or "{}")
+        except json.JSONDecodeError:
+            accessibility, proctor_policy = {}, {}
         db_interview = crud.create_interview(
             db,
             job_id=db_job.id,
@@ -442,6 +462,9 @@ async def setup_interview(
             goal=goal,
             planned_questions=questions,
             user_id=current_user.id,
+            mode="practice" if mode == "practice" else "assessment",
+            language=language, accessibility=accessibility, proctor_policy=proctor_policy,
+            consent_recording=consent_recording,
         )
 
         # Store the first question as an InterviewResponse placeholder

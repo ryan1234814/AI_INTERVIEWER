@@ -64,8 +64,14 @@ const Signup: React.FC = () => {
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] as const }}
-      className="max-w-md mx-auto"
+      className="auth-shell max-w-4xl mx-auto grid lg:grid-cols-[1fr_380px] gap-10 items-center"
     >
+      <div className="hidden lg:block pr-10">
+        <p className="label-eyebrow">Private by default</p>
+        <h1 className="text-4xl font-semibold tracking-[-0.04em] leading-tight mt-3">Bring structure to every interview.</h1>
+        <p className="text-sm leading-relaxed mt-4 max-w-md" style={{ color: 'var(--foreground-secondary)' }}>Your workspace keeps candidate context, transcripts, scoring, and review in one focused place.</p>
+        <div className="mt-8 space-y-2 text-xs" style={{ color: 'var(--foreground-tertiary)' }}><p>✓ Role-aware question generation</p><p>✓ Consistent scoring and notes</p><p>✓ Session integrity controls</p></div>
+      </div>
       <div className="panel rounded-2xl p-8">
         <span className="label-eyebrow">Get started</span>
         <h1 className="font-display font-normal text-3xl tracking-tight mt-1">Create your account</h1>

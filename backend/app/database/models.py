@@ -73,6 +73,15 @@ class Interview(Base):
     planned_questions = Column(JSON, nullable=True)
     started_at = Column(DateTime(timezone=True), server_default=func.now())
     completed_at = Column(DateTime(timezone=True), nullable=True)
+    mode = Column(String, default="assessment")  # assessment | practice
+    language = Column(String, default="en")
+    accessibility = Column(JSON, nullable=True)
+    proctor_policy = Column(JSON, nullable=True)
+    consent_recording = Column(Integer, default=0)
+    recording_path = Column(String, nullable=True)
+    review_status = Column(String, default="unreviewed")
+    recruiter_decision = Column(String, nullable=True)
+    recruiter_notes = Column(Text, nullable=True)
     
     job = relationship("JobDescription", back_populates="interviews")
     candidate = relationship("Candidate", back_populates="interviews")
@@ -144,3 +153,37 @@ class Evaluation(Base):
     avg_star = Column(Float, nullable=True)
     
     interview = relationship("Interview", back_populates="evaluation")
+
+
+class RoleRubric(Base):
+    __tablename__ = "role_rubrics"
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id"), index=True)
+    job_id = Column(Integer, ForeignKey("job_descriptions.id"), nullable=True, index=True)
+    name = Column(String, nullable=False)
+    competencies = Column(JSON, nullable=False, default=list)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+
+class QuestionBankItem(Base):
+    __tablename__ = "question_bank_items"
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id"), index=True)
+    role = Column(String, index=True)
+    competency = Column(String, index=True)
+    difficulty = Column(String, default="medium")
+    question = Column(Text, nullable=False)
+    active = Column(Integer, default=1)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+
+class AssessmentTask(Base):
+    __tablename__ = "assessment_tasks"
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id"), index=True)
+    title = Column(String, nullable=False)
+    task_type = Column(String, default="coding")
+    instructions = Column(Text, nullable=False)
+    starter_code = Column(Text, nullable=True)
+    rubric = Column(JSON, nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())

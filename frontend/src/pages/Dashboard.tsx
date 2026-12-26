@@ -15,6 +15,7 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { InterviewListItem, downloadReport, getApiError, listInterviews } from '../services/api';
 import SessionAnalytics from '../components/Dashboard/SessionAnalytics';
+import FeatureWorkspace from '../components/Dashboard/FeatureWorkspace';
 
 type Tone = 'success' | 'warning' | 'accent' | 'neutral';
 
@@ -110,12 +111,9 @@ const Dashboard: React.FC = () => {
     >
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <span className="chip">
-            <span className="w-1.5 h-1.5 rounded-full" style={{ background: 'var(--accent-text)' }} />
-            Private workspace
-          </span>
-          <h1 className="text-2xl md:text-3xl font-semibold tracking-tight mt-3">
-            Welcome{firstName ? `, ${firstName}` : ''}
+          <p className="label-eyebrow">Workspace overview</p>
+          <h1 className="text-2xl md:text-3xl font-semibold tracking-tight mt-2">
+            Good to see you{firstName ? `, ${firstName}` : ''}
           </h1>
           <p className="text-sm mt-1" style={{ color: 'var(--foreground-secondary)' }}>
             {user?.email}
@@ -320,6 +318,7 @@ const Dashboard: React.FC = () => {
           </div>
         )}
       </div>
+      <FeatureWorkspace />
 
       <p className="text-xs text-center" style={{ color: 'var(--foreground-tertiary)' }}>
         Looking for the full history view?{' '}

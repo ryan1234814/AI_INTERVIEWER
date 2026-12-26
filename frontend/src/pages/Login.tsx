@@ -44,8 +44,14 @@ const Login: React.FC = () => {
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] as const }}
-      className="max-w-md mx-auto"
+      className="auth-shell max-w-4xl mx-auto grid lg:grid-cols-[1fr_380px] gap-10 items-center"
     >
+      <div className="hidden lg:block pr-10">
+        <p className="label-eyebrow">Agentic Interviewer</p>
+        <h1 className="text-4xl font-semibold tracking-[-0.04em] leading-tight mt-3">A calmer way to run hiring conversations.</h1>
+        <p className="text-sm leading-relaxed mt-4 max-w-md" style={{ color: 'var(--foreground-secondary)' }}>Set up a role, run a consistent interview, and leave the room with evidence your team can review.</p>
+        <div className="mt-8 grid grid-cols-3 gap-3 text-xs" style={{ color: 'var(--foreground-tertiary)' }}><span>01 · Prepare</span><span>02 · Interview</span><span>03 · Review</span></div>
+      </div>
       <div className="panel rounded-2xl p-8">
         <span className="label-eyebrow">Welcome back</span>
         <h1 className="font-display font-normal text-3xl tracking-tight mt-1">Sign in to your dashboard</h1>

@@ -26,15 +26,13 @@ function AppContent() {
   return (
     <div className="min-h-screen flex flex-col" style={{ background: 'var(--background)' }}>
       {/* Header */}
-      <header className="sticky top-0 z-50 border-b" style={{ background: 'var(--background-secondary)', borderColor: 'var(--card-border)' }}>
-        <div className="max-w-7xl mx-auto px-6 h-16 flex items-center justify-between">
+      <header className="sticky top-0 z-50 border-b" style={{ background: 'color-mix(in srgb, var(--background-secondary) 94%, transparent)', borderColor: 'var(--card-border)', backdropFilter: 'blur(12px)' }}>
+        <div className="max-w-7xl mx-auto px-5 lg:px-8 h-[68px] flex items-center justify-between">
           {/* Logo — typographic masthead instead of an icon tile */}
-          <Link to="/" className="flex flex-col leading-none">
-            <span className="font-display text-[22px] tracking-tight" style={{ color: 'var(--foreground)' }}>
-              Agentic AI<span style={{ color: 'var(--accent)' }}>.</span>
-            </span>
-            <span className="mt-1 text-[9.5px] font-medium tracking-[0.24em] uppercase" style={{ color: 'var(--foreground-tertiary)' }}>
-              Interviewer
+          <Link to="/" className="flex items-center gap-3 leading-none">
+            <span className="w-7 h-7 rounded-md flex items-center justify-center text-[11px] font-bold" style={{ background: 'var(--accent)', color: '#111522' }}>A</span>
+            <span className="font-semibold text-[15px] tracking-[-0.02em]" style={{ color: 'var(--foreground)' }}>
+              Agentic Interviewer
             </span>
           </Link>
 
@@ -65,7 +63,7 @@ function AppContent() {
               <>
                 <Link to="/dashboard" className="btn btn-ghost">
                   <LayoutDashboard className="w-4 h-4" />
-                  Dashboard
+                  Workspace
                 </Link>
                 <span
                   className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm font-medium"

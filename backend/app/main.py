@@ -2,7 +2,7 @@ import logging
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.config import settings
-from app.routes import auth, interviews, candidates, jobs, voice, websocket, proctoring
+from app.routes import auth, interviews, candidates, jobs, voice, websocket, proctoring, features
 from app.database.base import Base
 from app.database.session import engine
 from sqlalchemy import inspect, text
@@ -19,6 +19,15 @@ _NEW_COLUMNS = [
     ("interviews", "user_id", "INTEGER REFERENCES users (id)"),
     ("job_descriptions", "user_id", "INTEGER REFERENCES users (id)"),
     ("candidates", "user_id", "INTEGER REFERENCES users (id)"),
+    ("interviews", "mode", "VARCHAR DEFAULT 'assessment'"),
+    ("interviews", "language", "VARCHAR DEFAULT 'en'"),
+    ("interviews", "accessibility", "JSON"),
+    ("interviews", "proctor_policy", "JSON"),
+    ("interviews", "consent_recording", "INTEGER DEFAULT 0"),
+    ("interviews", "recording_path", "VARCHAR"),
+    ("interviews", "review_status", "VARCHAR DEFAULT 'unreviewed'"),
+    ("interviews", "recruiter_decision", "VARCHAR"),
+    ("interviews", "recruiter_notes", "TEXT"),
 ]
 
 
@@ -91,6 +100,7 @@ app.include_router(interviews.router, prefix=f"{settings.API_V1_STR}/interviews"
 app.include_router(voice.router, prefix=f"{settings.API_V1_STR}/voice", tags=["Voice"])
 app.include_router(proctoring.router, prefix=f"{settings.API_V1_STR}/interviews", tags=["Proctoring"])
 app.include_router(websocket.router)
+app.include_router(features.router, prefix=f"{settings.API_V1_STR}/features", tags=["Product features"])
 
 @app.get("/")
 async def root():

@@ -588,3 +588,79 @@ select.theme-select option {
     scroll-behavior: auto;
   }
 }
+
+/* ============================================================
+   Product UI refinement
+   The app is an operations tool, so hierarchy and scanability win over
+   decorative motion. These tokens intentionally flatten the visual noise
+   from the original marketing-led treatment.
+   ============================================================ */
+:root, [data-theme="dark"] {
+  --background: #101112;
+  --background-secondary: #17191b;
+  --foreground: #f1f1ef;
+  --foreground-secondary: #a7aaa7;
+  --foreground-tertiary: #707571;
+  --card-solid: #191b1d;
+  --card: #191b1d;
+  --card-border: #2b2f32;
+  --card-border-hover: #42484c;
+  --input-bg: #131516;
+  --input-border: #353a3d;
+  --input-focus-border: #c9d6ff;
+  --overlay-light: #222629;
+  --overlay-lighter: #1d2022;
+  --accent: #d6e0ff;
+  --accent-hover: #c5d3ff;
+  --accent-ring: #afc2ff;
+  --accent-subtle: #273047;
+  --accent-border: #43547f;
+  --accent-text: #c9d6ff;
+  --elevation-panel: 0 1px 2px rgba(0,0,0,.25);
+}
+
+[data-theme="light"] {
+  --background: #f4f5f3;
+  --background-secondary: #ffffff;
+  --foreground: #1b1e1d;
+  --foreground-secondary: #5f6662;
+  --foreground-tertiary: #858c87;
+  --card-solid: #ffffff;
+  --card: #ffffff;
+  --card-border: #dfe3e0;
+  --card-border-hover: #c5cbc7;
+  --input-bg: #fbfcfb;
+  --input-border: #cfd5d1;
+  --input-focus-border: #4a67a8;
+  --overlay-light: #f0f2f0;
+  --overlay-lighter: #f6f7f6;
+  --accent: #354e91;
+  --accent-hover: #2e437d;
+  --accent-ring: #7188c5;
+  --accent-subtle: #eef1ff;
+  --accent-border: #bdc8e8;
+  --accent-text: #354e91;
+  --elevation-panel: 0 1px 2px rgba(25,31,28,.04), 0 8px 24px rgba(25,31,28,.04);
+}
+
+body { letter-spacing: -0.005em; }
+.panel, .glass-card { border-radius: 12px; box-shadow: var(--elevation-panel); }
+.panel:hover, .glass-card:hover { box-shadow: var(--elevation-panel); }
+.btn { border-radius: 7px; padding: .65rem .9rem; font-size: .8125rem; }
+.btn-primary { color: #111522; font-weight: 700; }
+.btn-ghost { background: transparent; }
+.input { border-radius: 7px; padding: .7rem .85rem; font-size: .875rem; }
+.chip { border-radius: 6px; padding: .25rem .5rem; font-size: .65rem; letter-spacing: .02em; }
+.label-eyebrow { letter-spacing: .11em; font-size: .625rem; }
+.hero-grid, .hero-aurora { display: none; }
+.btn-shimmer::after, .pulse-ring { display: none; }
+.marquee { overflow: visible; -webkit-mask-image: none; mask-image: none; }
+.marquee-track { width: auto; flex-wrap: wrap; justify-content: center; animation: none; }
+.feature-row:hover, .step-card:hover { transform: none; background: var(--overlay-lighter); }
+.feature-row::before { width: 1px; }
+.cta-panel { animation: none; }
+
+@media (max-width: 640px) {
+  .panel { border-radius: 10px; }
+  .marquee-track { justify-content: flex-start; overflow: hidden; max-height: 2.4rem; }
+}

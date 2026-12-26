@@ -20,6 +20,9 @@ class VoiceManager:
         self.stt = None  # Browser handles STT via Web Speech API
         self.tts = None
         self.agent = None
+        # Public health signal used by diagnostics and callers that want to
+        # distinguish a fully provisioned voice stack from offline fallback.
+        self.mock_mode = True
 
         try:
             dashscope_key = os.getenv("DASHSCOPE_API_KEY", "")
@@ -31,6 +34,7 @@ class VoiceManager:
 
         try:
             self.agent = VoiceInterviewerAgent(groq_api_key)
+            self.mock_mode = False
             logger.info(
                 "[VoiceManager] Interview agent ready (model=%s)",
                 os.getenv("GROQ_MODEL", "openai/gpt-oss-20b"),

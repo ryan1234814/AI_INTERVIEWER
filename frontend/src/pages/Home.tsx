@@ -47,7 +47,7 @@ const ScrollProgress: React.FC = () => {
   );
 };
 
-const HERO_WORDS = ['at scale.', 'with integrity.', 'on demand.', 'in minutes.'];
+const HERO_WORDS = ['with evidence.', 'with consistency.', 'with less admin.'];
 
 const RotatingWord: React.FC = () => {
   const reduce = useReducedMotion();
@@ -389,16 +389,12 @@ const Home: React.FC = () => {
                       animate={reduce ? undefined : { scale: [1, 1.4, 1], opacity: [1, 0.6, 1] }}
                       transition={{ duration: 2, repeat: Infinity, ease: 'easeInOut' }}
                     />
-                    AI Interview Platform
+                    Interview operations
                   </motion.span>
 
-                  <h1 className="font-display font-normal text-5xl md:text-6xl tracking-tight leading-[1.08]">
-                    <span className="mask-line">
-                      <motion.span className="block" {...lineReveal(0.05)}>Structured, proctored</motion.span>
-                    </span>
-                    <span className="mask-line">
-                      <motion.span className="block" {...lineReveal(0.16)}>technical interviews</motion.span>
-                    </span>
+                  <h1 className="font-sans font-semibold text-5xl md:text-6xl tracking-[-0.045em] leading-[1.02]">
+                    <span className="mask-line"><motion.span className="block" {...lineReveal(0.05)}>Run better technical</motion.span></span>
+                    <span className="mask-line"><motion.span className="block" {...lineReveal(0.16)}>interviews</motion.span></span>
                     <span className="mask-line">
                       <motion.span className="block" {...lineReveal(0.27)}>
                         <RotatingWord />
@@ -413,8 +409,7 @@ const Home: React.FC = () => {
                     className="mt-5 text-lg leading-relaxed max-w-2xl"
                     style={{ color: 'var(--foreground-secondary)' }}
                   >
-                    Run consistent voice-based interviews with a multi-agent system that generates questions,
-                    validates answers, and produces objective, comparable reports.
+                    One workspace for role setup, live voice interviews, structured evaluation, and recruiter review.
                   </motion.p>
 
                   <motion.div
@@ -430,7 +425,7 @@ const Home: React.FC = () => {
                       whileTap={reduce ? undefined : { scale: 0.97 }}
                     >
                       <Mic className="w-4 h-4" />
-                      Start Demo Interview
+                      Start an interview
                       <ArrowRight className="w-4 h-4" />
                     </motion.button>
                     <motion.button
@@ -450,7 +445,7 @@ const Home: React.FC = () => {
 
             {/* Agent pipeline marquee */}
             <section className="py-7 border-b" style={{ borderColor: 'var(--border-subtle)' }}>
-              <p className="label-eyebrow mb-4 text-center">Twelve specialized agents, one pipeline</p>
+              <p className="label-eyebrow mb-4 text-center">A clear workflow from brief to decision</p>
               <AgentMarquee />
             </section>
 

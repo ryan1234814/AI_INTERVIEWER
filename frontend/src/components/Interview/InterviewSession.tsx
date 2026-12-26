@@ -959,7 +959,7 @@ const InterviewSession: React.FC<Props> = ({ interviewId }) => {
                           ? { background: 'var(--overlay-light)', color: 'var(--foreground-tertiary)', border: '1px solid var(--card-border)', cursor: 'not-allowed' }
                           : isRecording
                           ? { background: 'var(--danger)', color: '#fff' }
-                          : { background: 'var(--accent)', color: '#fff' }
+                          : { background: 'var(--accent)', color: '#111522' }
                       }
                     >
                       {isRecording ? <MicOff className="w-7 h-7" /> : <Mic className="w-7 h-7" />}

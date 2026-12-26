@@ -90,7 +90,7 @@ def create_candidate(db: Session, name: str, email: str, resume_path: str, extra
     db.refresh(db_candidate)
     return db_candidate
 
-def create_interview(db: Session, job_id: int, candidate_id: int, total_questions: int = 5, goal: str = "Standard Technical Interview", planned_questions: list = None, user_id: int = None):
+def create_interview(db: Session, job_id: int, candidate_id: int, total_questions: int = 5, goal: str = "Standard Technical Interview", planned_questions: list = None, user_id: int = None, mode: str = "assessment", language: str = "en", accessibility: dict = None, proctor_policy: dict = None, consent_recording: bool = False):
     db_interview = models.Interview(
         job_id=job_id,
         candidate_id=candidate_id,
@@ -98,6 +98,8 @@ def create_interview(db: Session, job_id: int, candidate_id: int, total_question
         goal=goal,
         planned_questions=planned_questions or [],
         user_id=user_id,
+        mode=mode, language=language, accessibility=accessibility or {},
+        proctor_policy=proctor_policy or {}, consent_recording=1 if consent_recording else 0,
     )
     db.add(db_interview)
     db.commit()

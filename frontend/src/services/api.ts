@@ -213,7 +213,26 @@ export interface InterviewListItem {
   started_at: string | null;
   job_title: string;
   candidate_name: string;
+  mode?: string;
+  review_status?: string;
+  decision?: string | null;
 }
+
+export const listReviewCandidates = async () => (await api.get('/features/review')).data;
+export const updateCandidateReview = async (interviewId: number, payload: { decision?: string; notes?: string; status?: string }) =>
+  (await api.patch(`/features/review/${interviewId}`, payload)).data;
+export const searchTranscript = async (interviewId: number, q: string) =>
+  (await api.get(`/features/interviews/${interviewId}/search`, { params: { q } })).data;
+export const retryPracticeAnswer = async (interviewId: number, responseId: number) =>
+  (await api.post(`/features/practice/${interviewId}/retry/${responseId}`)).data;
+export const listRubrics = async () => (await api.get('/features/rubrics')).data;
+export const createRubric = async (payload: any) => (await api.post('/features/rubrics', payload)).data;
+export const listQuestionBank = async (role?: string) => (await api.get('/features/question-bank', { params: role ? { role } : {} })).data;
+export const createQuestionBankItem = async (payload: any) => (await api.post('/features/question-bank', payload)).data;
+export const listAssessmentTasks = async () => (await api.get('/features/assessments')).data;
+export const createAssessmentTask = async (payload: any) => (await api.post('/features/assessments', payload)).data;
+export const getFairnessDashboard = async () => (await api.get('/features/fairness')).data;
+export const getIntegrationStatus = async () => (await api.get('/features/integrations')).data;
 
 export const setupInterview = async (formData: FormData): Promise<SetupInterviewResponse> => {
   const response = await api.post('/interviews/setup', formData, {
