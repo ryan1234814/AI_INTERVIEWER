@@ -76,6 +76,21 @@ THINKING_REQUEST_PHRASES = [
     "one moment please",
 ]
 
+SIMPLIFY_REQUEST_PHRASES = [
+    "simplify the question",
+    "simplify that question",
+    "make the question simpler",
+    "make that simpler",
+    "rephrase the question",
+    "rephrase that question",
+    "explain the question",
+    "what do you mean by that question",
+    "can you make it easier",
+    "say it in simpler terms",
+    "put that in simple terms",
+    "break that down",
+]
+
 
 def is_thinking_request(text: str) -> bool:
     """Return True for a brief, explicit request to pause before answering."""
@@ -88,6 +103,12 @@ def is_thinking_request(text: str) -> bool:
         words = t.split()
         return len(words) <= 12
     return t in {"a moment", "a minute", "one second", "just a second", "let me think"}
+
+
+def is_simplify_request(text: str) -> bool:
+    """True when the candidate asks for the current question to be clarified."""
+    t = re.sub(r"[^a-z0-9 ]+", " ", (text or "").lower()).strip()
+    return bool(t) and any(phrase in t for phrase in SIMPLIFY_REQUEST_PHRASES)
 
 
 def is_repeat_request(text: str) -> bool:
