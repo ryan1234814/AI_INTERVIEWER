@@ -231,6 +231,10 @@ export const listQuestionBank = async (role?: string) => (await api.get('/featur
 export const createQuestionBankItem = async (payload: any) => (await api.post('/features/question-bank', payload)).data;
 export const listAssessmentTasks = async () => (await api.get('/features/assessments')).data;
 export const createAssessmentTask = async (payload: any) => (await api.post('/features/assessments', payload)).data;
+export const submitAssessment = async (taskId: number, payload: { code: string; language: string; notes?: string }) =>
+  (await api.post(`/features/assessments/${taskId}/submissions`, payload)).data;
+export const listAssessmentSubmissions = async (taskId: number) =>
+  (await api.get(`/features/assessments/${taskId}/submissions`)).data;
 export const getFairnessDashboard = async () => (await api.get('/features/fairness')).data;
 export const getIntegrationStatus = async () => (await api.get('/features/integrations')).data;
 

@@ -36,6 +36,11 @@ class TaskIn(BaseModel):
     starter_code: Optional[str] = None
     rubric: list = Field(default_factory=list)
 
+class SubmissionIn(BaseModel):
+    code: str = Field(min_length=1)
+    language: str = "javascript"
+    notes: Optional[str] = None
+
 def owner_interview(db: Session, interview_id: int, user: models.User):
     interview = db.query(models.Interview).filter(models.Interview.id == interview_id).first()
     if not interview: raise HTTPException(404, "Interview not found")
@@ -120,6 +125,23 @@ def create_assessment(payload: TaskIn, db: Session = Depends(get_db), user: mode
 @router.get("/assessments")
 def list_assessments(db: Session = Depends(get_db), user: models.User = Depends(get_current_user)):
     return db.query(models.AssessmentTask).filter(models.AssessmentTask.user_id == user.id).order_by(models.AssessmentTask.id.desc()).all()
+
+@router.post("/assessments/{task_id}/submissions")
+def submit_assessment(task_id: int, payload: SubmissionIn, db: Session = Depends(get_db), user: models.User = Depends(get_current_user)):
+    task = db.query(models.AssessmentTask).filter(models.AssessmentTask.id == task_id, models.AssessmentTask.user_id == user.id).first()
+    if not task:
+        raise HTTPException(404, "Assessment task not found")
+    data = payload.model_dump() if hasattr(payload, "model_dump") else payload.dict()
+    submission = models.AssessmentSubmission(task_id=task.id, user_id=user.id, **data)
+    db.add(submission); db.commit(); db.refresh(submission)
+    return {"id": submission.id, "task_id": task.id, "status": submission.status, "submitted_at": submission.created_at}
+
+@router.get("/assessments/{task_id}/submissions")
+def list_submissions(task_id: int, db: Session = Depends(get_db), user: models.User = Depends(get_current_user)):
+    task = db.query(models.AssessmentTask).filter(models.AssessmentTask.id == task_id, models.AssessmentTask.user_id == user.id).first()
+    if not task:
+        raise HTTPException(404, "Assessment task not found")
+    return db.query(models.AssessmentSubmission).filter(models.AssessmentSubmission.task_id == task_id, models.AssessmentSubmission.user_id == user.id).order_by(models.AssessmentSubmission.id.desc()).all()
 
 @router.get("/fairness")
 def fairness_dashboard(db: Session = Depends(get_db), user: models.User = Depends(get_current_user)):

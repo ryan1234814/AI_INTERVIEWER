@@ -187,3 +187,16 @@ class AssessmentTask(Base):
     starter_code = Column(Text, nullable=True)
     rubric = Column(JSON, nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+
+class AssessmentSubmission(Base):
+    """A candidate's saved attempt for a practical task."""
+    __tablename__ = "assessment_submissions"
+    id = Column(Integer, primary_key=True, index=True)
+    task_id = Column(Integer, ForeignKey("assessment_tasks.id"), index=True, nullable=False)
+    user_id = Column(Integer, ForeignKey("users.id"), index=True, nullable=False)
+    code = Column(Text, nullable=False)
+    language = Column(String, default="javascript")
+    notes = Column(Text, nullable=True)
+    status = Column(String, default="submitted")
+    created_at = Column(DateTime(timezone=True), server_default=func.now())

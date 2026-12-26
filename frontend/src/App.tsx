@@ -5,6 +5,7 @@ import Signup from './pages/Signup'
 import Dashboard from './pages/Dashboard'
 import ProtectedRoute from './components/ProtectedRoute'
 import ErrorBoundary from './components/ErrorBoundary'
+import AssessmentRunner from './components/Assessment/AssessmentRunner'
 import { AuthProvider, useAuth } from './context/AuthContext'
 import { ThemeProvider, useTheme } from './hooks/useTheme'
 import { LayoutDashboard, LogOut, Sun, Moon } from 'lucide-react'
@@ -105,6 +106,10 @@ function AppContent() {
                 <Dashboard />
               </ProtectedRoute>
             }
+          />
+          <Route
+            path="/assessments/:taskId"
+            element={<ProtectedRoute><AssessmentRunner /></ProtectedRoute>}
           />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
