@@ -118,6 +118,13 @@ def test_scripted_flag_spares_natural_speech():
     assert ig.scripted_answer_flag("", FLUENT_SM) is None
 
 
+def test_overly_polished_answer_is_a_soft_review_signal():
+    metrics = {"word_count": 120, "filler_rate": 0, "lexical_diversity": 0.8, "avg_word_length": 6.0}
+    flag = ig.overly_polished_answer_flag("word " * 120, metrics)
+    assert flag and flag["flag"] == "overly_polished_answer"
+    assert flag["severity"] == "low"
+
+
 # --- answer reuse ---
 
 def test_reuse_flag_verbatim():

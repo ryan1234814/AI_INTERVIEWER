@@ -65,6 +65,12 @@ def test_thinking_requests_are_pauses_not_answers():
     assert not question_flow.is_thinking_request("I think caching is useful here because it reduces latency.")
 
 
+def test_simplify_requests_are_not_answer_submissions():
+    assert question_flow.is_simplify_request("Could you simplify the question?")
+    assert question_flow.is_simplify_request("Can you break that down?")
+    assert not question_flow.is_simplify_request("I would simplify the design by adding a cache.")
+
+
 def test_repeating_probe_rotates_instead_of_repeating():
     picks = [question_flow.rotating_probe(i) for i in range(1, 6)]
     assert all(a != b for a, b in zip(picks, picks[1:])), "probes must not repeat back to back"

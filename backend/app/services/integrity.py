@@ -16,6 +16,7 @@ from typing import Any, Dict, List, Optional
 
 FLAG_DELAYED_FLUENT = "delayed_fluent_response"
 FLAG_SCRIPTED = "scripted_answer"
+FLAG_OVERLY_POLISHED = "overly_polished_answer"
 FLAG_ANSWER_REUSE = "answer_reuse"
 FLAG_WEAK_FOLLOW_UP = "weak_follow_up"
 FLAG_SUSPICIOUS_TAB = "suspicious_tab_switch"
@@ -29,6 +30,7 @@ FLAG_FROZEN_VIDEO = "frozen_video"
 INTEGRITY_FLAG_TYPES = frozenset({
     FLAG_DELAYED_FLUENT,
     FLAG_SCRIPTED,
+    FLAG_OVERLY_POLISHED,
     FLAG_ANSWER_REUSE,
     FLAG_WEAK_FOLLOW_UP,
     FLAG_SUSPICIOUS_TAB,
@@ -223,6 +225,29 @@ def scripted_answer_flag(answer: str,
     return None
 
 
+def overly_polished_answer_flag(answer: str,
+                                speech_metrics: Optional[Dict[str, Any]]) -> Optional[Dict[str, str]]:
+    """Soft review signal for an unusually perfect, prepared-sounding answer.
+
+    This is deliberately not a plagiarism/hard-warning flag: strong candidates
+    can be articulate. It only asks the recruiter to review the turn alongside
+    latency, transcript, and follow-up performance.
+    """
+    text = (answer or '').strip()
+    sm = speech_metrics or {}
+    words = _num(sm.get('word_count'), len(_words(text)))
+    filler_rate = _num(sm.get('filler_rate'), 100.0)
+    diversity = _num(sm.get('lexical_diversity'))
+    avg_len = _num(sm.get('avg_word_length'))
+    if words < 100 or filler_rate > 0 or diversity < 0.72 or avg_len < 5.5:
+        return None
+    return _flag(
+        FLAG_OVERLY_POLISHED,
+        f"Very polished answer ({words:.0f} words, no fillers, {diversity:.2f} lexical diversity) — review with the follow-up response to confirm it reflects the candidate's own understanding.",
+        "low",
+    )
+
+
 def answer_reuse_flag(answer: str,
                       history_answers: Optional[List[str]]) -> Optional[Dict[str, str]]:
     """Near-verbatim reuse of an earlier answer for a different question."""
@@ -352,6 +377,7 @@ def evaluate_turn_integrity(transcript: str,
         response_latency_flag(latency_s, speech_metrics),
         scripted_answer_flag(text, speech_metrics),
         answer_reuse_flag(text, history_answers),
+        overly_polished_answer_flag(text, speech_metrics),
     ):
         if detector:
             flags.append(detector)

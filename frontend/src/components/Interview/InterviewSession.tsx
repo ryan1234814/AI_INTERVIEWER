@@ -264,6 +264,9 @@ const InterviewSession: React.FC<Props> = ({ interviewId }) => {
       if (latest.type === 'thinking_ack') {
         setThinkingMode(true);
         setIsProcessing(false);
+      } else if (latest.type === 'simplify_ack') {
+        setThinkingMode(false);
+        setIsProcessing(false);
       } else if (latest.transcript && latest.type !== 'thinking_ack') {
         setThinkingMode(false);
       }
@@ -406,14 +409,16 @@ const InterviewSession: React.FC<Props> = ({ interviewId }) => {
           transcriptBufferRef.current += (transcriptBufferRef.current ? ' ' : '') + trimmed;
           setInterimText('');
 
-          // Reset end-of-speech timer: 5s after last speech → finalize
+          // Give candidates a full 30 seconds to pause and continue explaining.
+          // Shorter client-side cutoffs were submitting while they were still
+          // formulating an answer.
           if (endOfSpeechTimerRef.current) {
             clearTimeout(endOfSpeechTimerRef.current);
           }
           endOfSpeechTimerRef.current = setTimeout(() => {
-            console.log('[STT] 5s silence after speech — finalizing');
+            console.log('[STT] 30s silence after speech — finalizing');
             finalizeAndSend();
-          }, 5000);
+          }, 30000);
         }
       };
 
@@ -514,13 +519,13 @@ const InterviewSession: React.FC<Props> = ({ interviewId }) => {
       isRecordingRef.current = true;
       isStartingRef.current = false;
 
-      // 3. Start 10s no-speech timer — auto-advance if no voice detected
+      // 3. Start a 30s no-speech buffer before submitting an empty response.
       noSpeechTimerRef.current = setTimeout(() => {
         if (isRecordingRef.current && !hasSpeechRef.current) {
-          console.log('[MIC] 10s no speech timeout — auto-advancing');
+          console.log('[MIC] 30s no speech timeout — auto-advancing');
           finalizeAndSend();
         }
-      }, 10000);
+      }, 30000);
 
     } catch (e: any) {
       console.error('[MIC] Failed to start:', e);
@@ -632,6 +637,7 @@ const InterviewSession: React.FC<Props> = ({ interviewId }) => {
 
   const latestMsg = messages[messages.length - 1];
   const latestThinkingMessage = latestMsg?.type === 'thinking_ack' ? latestMsg : null;
+  const latestClarifyMessage = latestMsg?.type === 'simplify_ack' ? latestMsg : null;
   // Show completion message if completed, otherwise the current question.
   // Resolution order deliberately avoids the first stored response: falling back
   // to it made the screen look stuck on question 1.
@@ -820,6 +826,23 @@ const InterviewSession: React.FC<Props> = ({ interviewId }) => {
                     <p className="text-sm font-semibold" style={{ color: 'var(--accent-text)' }}>Take your time</p>
                     <p className="text-xs mt-1 leading-relaxed" style={{ color: 'var(--foreground-secondary)' }}>
                       {latestThinkingMessage.feedback || 'I’ll wait here until you’re ready. There’s no rush.'}
+                    </p>
+                  </div>
+                </motion.div>
+              )}
+              {latestClarifyMessage && (
+                <motion.div
+                  initial={{ opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  className="rounded-xl p-4 flex items-start gap-3"
+                  style={{ background: 'var(--overlay-light)', border: '1px solid var(--card-border)' }}
+                  role="status"
+                >
+                  <Bot className="w-5 h-5 mt-0.5 shrink-0" style={{ color: 'var(--accent-text)' }} />
+                  <div>
+                    <p className="text-sm font-semibold" style={{ color: 'var(--foreground-primary)' }}>Let’s make that clearer</p>
+                    <p className="text-xs mt-1" style={{ color: 'var(--foreground-secondary)' }}>
+                      {latestClarifyMessage.feedback || 'Here is the same question in simpler terms.'}
                     </p>
                   </div>
                 </motion.div>

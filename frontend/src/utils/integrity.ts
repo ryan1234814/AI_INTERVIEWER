@@ -10,6 +10,7 @@
 export type IntegrityFlagType =
   | 'delayed_fluent_response'
   | 'scripted_answer'
+  | 'overly_polished_answer'
   | 'answer_reuse'
   | 'weak_follow_up'
   | 'suspicious_tab_switch'
@@ -23,6 +24,7 @@ export type IntegrityFlagType =
 export const INTEGRITY_FLAG_TYPES: ReadonlySet<string> = new Set<IntegrityFlagType>([
   'delayed_fluent_response',
   'scripted_answer',
+  'overly_polished_answer',
   'answer_reuse',
   'weak_follow_up',
   'suspicious_tab_switch',
@@ -41,6 +43,7 @@ export function isIntegrityFlagType(type: string): boolean {
 export const FLAG_LABELS: Record<IntegrityFlagType, string> = {
   delayed_fluent_response: 'Delayed fluent answer',
   scripted_answer: 'Scripted / templated speech',
+  overly_polished_answer: 'Overly polished answer',
   answer_reuse: 'Answer reuse',
   weak_follow_up: 'Weak follow-up',
   suspicious_tab_switch: 'Tab switch right after question',
@@ -57,6 +60,8 @@ export const FLAG_MESSAGES: Record<IntegrityFlagType, string> = {
     'Integrity flag: a long pause before an unusually fluent answer was detected. Please answer directly, without external assistance.',
   scripted_answer:
     'Integrity flag: your answer sounds scripted or read from generated text. Please respond in your own words.',
+  overly_polished_answer:
+    'Review signal: this answer was unusually polished. Please explain the same idea naturally in your own words.',
   answer_reuse:
     'Integrity flag: this answer closely repeats an earlier one. Please address the specific question asked.',
   weak_follow_up:

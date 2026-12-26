@@ -76,3 +76,20 @@ Your response (simplified re-ask + follow-up):"""
             # Never fall back to re-asking the original question verbatim — that is
             # what caused the interview to loop on the same question forever.
             return "Could you walk me through that in a bit more detail?"
+
+    def simplify_question(self, original_question_text: str, context: str) -> str:
+        """Rewrite the current question plainly without advancing the interview."""
+        prompt = f"""You are a patient interviewer. Rewrite this interview question in plain, simple language.
+Keep the same intent and scope, remove jargon, and ask only one question. Do not answer it.
+Return one concise sentence.
+
+Context: {context}
+Question: {original_question_text}
+Simplified question:"""
+        try:
+            response = self.llm.invoke(prompt)
+            text = response.content.strip()
+            return text or "Could you explain your approach in simpler terms?"
+        except Exception as e:
+            logger.error(f"FollowUpQuestionAgent simplify error: {e}")
+            return "Could you explain your approach step by step, using a simple example?"

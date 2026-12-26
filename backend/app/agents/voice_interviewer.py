@@ -50,6 +50,23 @@ class VoiceInterviewerAgent:
         try:
             asked_question = interview_context.get("current_question", "")
 
+            # A clarification request is not an answer. Keep the same question
+            # slot and return a plain-language rewrite; never advance the bank.
+            if question_flow.is_simplify_request(transcribed_response):
+                job_context = question_flow.clip(
+                    f"{interview_context.get('job_description', '')}",
+                    settings.LLM_JOB_CONTEXT_CHARS,
+                )
+                simplified = self.follow_up_agent.simplify_question(asked_question, job_context)
+                return {
+                    "type": "simplify_ack",
+                    "status": "clarifying",
+                    "transcript": transcribed_response,
+                    "next_question": simplified,
+                    "feedback": "Of course — here is the same question in simpler terms.",
+                    "is_follow_up": True,
+                }
+
             # 0. Repeat request: candidate could not hear / wants the same
             # question again. Echo it verbatim without advancing or scoring.
             if question_flow.is_repeat_request(transcribed_response):

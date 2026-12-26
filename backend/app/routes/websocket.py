@@ -449,6 +449,25 @@ async def interview_websocket(
                             }))
                             continue
 
+                        if question_flow.is_simplify_request(transcript):
+                            context_for_clarity = dict(context)
+                            context_for_clarity["history"] = []
+                            clarified = await voice_manager.run_agent(transcript, context_for_clarity)
+                            if clarified.get("type") == "simplify_ack":
+                                context["current_question"] = clarified.get("next_question") or context.get("current_question", "")
+                                context["current_is_follow_up"] = True
+                                context["question_asked_at"] = time.monotonic()
+                                await websocket.send_text(json.dumps({
+                                    "type": "simplify_ack",
+                                    "status": "clarifying",
+                                    "transcript": transcript,
+                                    "feedback": clarified.get("feedback", "Of course — here is the same question in simpler terms."),
+                                    "next_question": context["current_question"],
+                                    "current_index": context["question_index"],
+                                    "total_questions": context["total_questions"],
+                                }))
+                                continue
+
                         # Fetch History for Consistency Checking
                         responses = db.query(models.InterviewResponse).filter(
                             models.InterviewResponse.interview_id == interview_id,
@@ -524,6 +543,21 @@ async def interview_websocket(
                     "transcript": result.get("transcript", ""),
                     "feedback": result.get("feedback", "Absolutely — take your time. I’ll wait here until you’re ready."),
                     "next_question": context.get("current_question", ""),
+                    "current_index": context["question_index"],
+                    "total_questions": context["total_questions"],
+                }))
+                continue
+
+            if result.get("type") == "simplify_ack":
+                context["current_question"] = result.get("next_question") or context.get("current_question", "")
+                context["current_is_follow_up"] = True
+                context["question_asked_at"] = time.monotonic()
+                await websocket.send_text(json.dumps({
+                    "type": "simplify_ack",
+                    "status": "clarifying",
+                    "transcript": result.get("transcript", ""),
+                    "feedback": result.get("feedback", "Of course — here is the same question in simpler terms."),
+                    "next_question": context["current_question"],
                     "current_index": context["question_index"],
                     "total_questions": context["total_questions"],
                 }))
