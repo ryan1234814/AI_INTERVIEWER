@@ -348,3 +348,79 @@ def test_failed_logins_are_rate_limited(client):
     assert client.post(
         "/api/v1/auth/login", json={"email": "rl@test.com", "password": PASSWORD}
     ).status_code == 200
+
+
+def test_login_limit_cannot_be_bypassed_by_rotating_emails(client):
+    settings.AUTH_RATE_LIMIT_PER_MINUTE = 2
+    signup(client, "real@test.com")
+
+    for index in range(2):
+        assert client.post(
+            "/api/v1/auth/login",
+            json={"email": f"unknown{index}@test.com", "password": "wrong123"},
+        ).status_code == 401
+
+    blocked = client.post(
+        "/api/v1/auth/login",
+        json={"email": "another@test.com", "password": "wrong123"},
+    )
+    assert blocked.status_code == 429
+    assert blocked.headers["retry-after"].isdigit()
+
+
+def test_malformed_login_requests_are_rate_limited(client):
+    settings.AUTH_RATE_LIMIT_PER_MINUTE = 2
+    for _ in range(2):
+        assert client.post("/api/v1/auth/login", json={}).status_code == 422
+    assert client.post("/api/v1/auth/login", json={}).status_code == 429
+
+
+def test_security_headers_and_assessment_submission_edge_cases(client):
+    response = client.get("/")
+    assert response.status_code == 200
+    assert response.headers["x-content-type-options"] == "nosniff"
+    assert response.headers["x-frame-options"] == "DENY"
+    assert response.headers["x-request-id"]
+
+    account = signup(client, "assessment@test.com").json()
+    headers = auth_header(account["access_token"])
+    invalid = client.post(
+        "/api/v1/features/assessments",
+        json={"title": "", "instructions": ""},
+        headers=headers,
+    )
+    assert invalid.status_code == 422
+
+    created = client.post(
+        "/api/v1/features/assessments",
+        json={
+            "title": "Normalize a list",
+            "task_type": "coding",
+            "instructions": "Return unique values while preserving order.",
+            "starter_code": "function unique(values) {\n  // implement\n}",
+        },
+        headers=headers,
+    )
+    assert created.status_code == 200
+    task_id = created.json()["id"]
+
+    empty_submission = client.post(
+        f"/api/v1/features/assessments/{task_id}/submissions",
+        json={"code": ""},
+        headers=headers,
+    )
+    assert empty_submission.status_code == 422
+
+    saved = client.post(
+        f"/api/v1/features/assessments/{task_id}/submissions",
+        json={"code": "return [...new Set(values)]", "language": "javascript"},
+        headers=headers,
+    )
+    assert saved.status_code == 200
+    assert saved.json()["status"] == "submitted"
+
+    listed = client.get(
+        f"/api/v1/features/assessments/{task_id}/submissions", headers=headers
+    )
+    assert listed.status_code == 200
+    assert len(listed.json()) == 1

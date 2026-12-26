@@ -30,9 +30,9 @@ class ReviewIn(BaseModel):
     status: str = "reviewed"
 
 class TaskIn(BaseModel):
-    title: str
+    title: str = Field(min_length=1, max_length=200)
     task_type: str = "coding"
-    instructions: str
+    instructions: str = Field(min_length=1, max_length=20000)
     starter_code: Optional[str] = None
     rubric: list = Field(default_factory=list)
 

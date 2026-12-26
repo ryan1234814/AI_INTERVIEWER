@@ -1,6 +1,7 @@
 import logging
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from app.middleware.security import SecurityHeadersMiddleware
 from app.config import settings
 from app.routes import auth, interviews, candidates, jobs, voice, websocket, proctoring, features
 from app.database.base import Base
@@ -69,6 +70,20 @@ def _ensure_schema():
                         "ON candidates (email, user_id)"
                     ))
                     logger.info("Schema: added composite candidates (email, user_id) unique index")
+        # Keep the high-cardinality, tenant-scoped feature queries indexed. These
+        # are additive and safe for both SQLite and Postgres deployments.
+        if "question_bank_items" in tables:
+            with engine.begin() as conn:
+                conn.execute(text(
+                    "CREATE INDEX IF NOT EXISTS ix_question_bank_owner_role "
+                    "ON question_bank_items (user_id, role, active)"
+                ))
+        if "assessment_submissions" in tables:
+            with engine.begin() as conn:
+                conn.execute(text(
+                    "CREATE INDEX IF NOT EXISTS ix_assessment_submissions_owner_task "
+                    "ON assessment_submissions (user_id, task_id, created_at)"
+                ))
     except Exception as e:  # never block startup on a best-effort migration
         logger.warning("Schema ensure step failed (continuing): %s", e)
 
@@ -79,6 +94,9 @@ app = FastAPI(
     title=settings.PROJECT_NAME,
     openapi_url=f"{settings.API_V1_STR}/openapi.json"
 )
+
+# Add security headers before CORS so CORS can append its own response headers.
+app.add_middleware(SecurityHeadersMiddleware)
 
 # Set up CORS — strictly restricted to configured origins
 cors_origins = settings.cors_origins

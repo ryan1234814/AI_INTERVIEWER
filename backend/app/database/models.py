@@ -188,6 +188,8 @@ class AssessmentTask(Base):
     rubric = Column(JSON, nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
+    submissions = relationship("AssessmentSubmission", back_populates="task", cascade="all, delete-orphan")
+
 
 class AssessmentSubmission(Base):
     """A candidate's saved attempt for a practical task."""
@@ -200,3 +202,5 @@ class AssessmentSubmission(Base):
     notes = Column(Text, nullable=True)
     status = Column(String, default="submitted")
     created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+    task = relationship("AssessmentTask", back_populates="submissions")

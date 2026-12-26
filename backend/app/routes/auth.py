@@ -110,12 +110,21 @@ async def login(
     db: Session = Depends(get_db),
 ):
     """Log in with JSON `{email, password}` or an OAuth2 password form."""
-    email, password = await _read_credentials(request)
+    client_ip = _client_ip(request)
+    try:
+        email, password = await _read_credentials(request)
+    except HTTPException:
+        # Malformed requests are also an inexpensive credential-stuffing vector.
+        rate_limit(f"login-fail-ip:{client_ip}", settings.AUTH_RATE_LIMIT_PER_MINUTE)
+        raise
 
     # Failed attempts are what an attacker repeats, so only those consume budget.
     user = crud.authenticate_user(db, email, password)
     if user is None:
-        rate_limit(f"login:{_client_ip(request)}:{email}", settings.AUTH_RATE_LIMIT_PER_MINUTE)
+        # Keep both dimensions: the email key slows attacks on one account,
+        # while the IP key prevents bypassing the limit by rotating addresses.
+        rate_limit(f"login-fail-ip:{client_ip}", settings.AUTH_RATE_LIMIT_PER_MINUTE)
+        rate_limit(f"login-fail-email:{client_ip}:{email}", settings.AUTH_RATE_LIMIT_PER_MINUTE)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Incorrect email or password",
