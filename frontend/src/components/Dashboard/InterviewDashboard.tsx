@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { listInterviews, downloadReport } from '../../services/api';
 import SessionAnalytics from './SessionAnalytics';
+import FeatureWorkspace from './FeatureWorkspace';
 
 interface Interview {
   id: number;
@@ -266,6 +267,7 @@ const InterviewDashboard: React.FC = () => {
           </div>
         )}
       </div>
+      <FeatureWorkspace />
     </div>
   );
 };
