@@ -143,17 +143,17 @@ def test_repeat_request_detection():
 
 
 def test_termination_policy_threshold():
-    assert svc.MAX_WARNINGS == 6
-    assert svc.should_terminate(6) is False
-    assert svc.should_terminate(7) is True
-    assert "terminat" in svc.termination_reason(7).lower()
+    assert svc.MAX_WARNINGS == 5
+    assert svc.should_terminate(5) is False
+    assert svc.should_terminate(6) is True
+    assert "terminat" in svc.termination_reason(6).lower()
 
 
 @pytest.mark.asyncio
-async def test_seven_warnings_terminates_interview(db):
+async def test_six_cheating_flags_terminates_interview(db):
     interview = make_interview(db)
     last = None
-    for _ in range(6):
+    for _ in range(5):
         last = await routes.report_proctor_event(
             interview.id,
             routes.ProctorEventIn(event_type="phone_detected"),
@@ -162,7 +162,7 @@ async def test_seven_warnings_terminates_interview(db):
         assert last["terminated"] is False
     last = await routes.report_proctor_event(
         interview.id,
-        routes.ProctorEventIn(event_type="multi_face"),
+        routes.ProctorEventIn(event_type="scripted_answer"),
         db,
     )
     assert last["terminated"] is True

@@ -333,11 +333,12 @@ async def interview_websocket(
                                         focus_score=None,
                                     ))
                                 db.commit()
-                                # Count warnings for this interview to enforce auto-close.
-                                warnings = db.query(models.ProctorEvent).filter(
+                                # Count camera violations and content-integrity
+                                # signals together: six total flags terminates.
+                                all_events = db.query(models.ProctorEvent).filter(
                                     models.ProctorEvent.interview_id == interview_id,
-                                    models.ProctorEvent.event_type.in_(list(proctor_svc.WARNING_TYPES)),
-                                ).count()
+                                ).all()
+                                warnings = proctor_svc.count_cheating_flags(all_events)
                                 # Integrity audit: record warnings (but not heartbeat/focus
                                 # probes) in the immutable per-session trail. Kept after the
                                 # count so the entry carries the up-to-date warning total

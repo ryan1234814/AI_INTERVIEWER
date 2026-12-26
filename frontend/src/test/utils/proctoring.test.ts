@@ -137,14 +137,14 @@ describe('warningMessageFor', () => {
 });
 
 describe('termination policy', () => {
-  it('allows 6 warnings without termination', () => {
-    expect(MAX_WARNINGS).toBe(6);
-    expect(shouldTerminateSession(6)).toBe(false);
-    expect(warningsRemaining(6)).toBe(0);
+  it('allows 5 flags without termination', () => {
+    expect(MAX_WARNINGS).toBe(5);
+    expect(shouldTerminateSession(5)).toBe(false);
+    expect(warningsRemaining(5)).toBe(0);
   });
 
-  it('terminates after more than 6 warnings', () => {
-    expect(shouldTerminateSession(7)).toBe(true);
-    expect(terminationReason(7)).toMatch(/terminat/i);
+  it('terminates after more than 5 flags', () => {
+    expect(shouldTerminateSession(6)).toBe(true);
+    expect(terminationReason(6)).toMatch(/terminat/i);
   });
 });

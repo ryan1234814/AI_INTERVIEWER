@@ -112,12 +112,16 @@ def is_prohibited_device(label: str) -> bool:
     return label.strip().lower() in DEVICE_LABELS
 
 
-# Policy: after this many integrity warnings the interview is auto-closed.
-MAX_WARNINGS = 6
+# Policy: after more than five cheating/proctoring flags the interview is
+# auto-closed. Camera violations and high-confidence plagiarism signals count;
+# softer coaching signals (gaze, latency, lip-sync) remain review-only.
+MAX_WARNINGS = 5
+CHEATING_FLAG_TYPES = WARNING_TYPES | PLAGIARISM_FLAG_TYPES
 
 TERMINATION_REASON = (
-    "Interview terminated automatically: 6 proctoring warnings received "
-    "(unauthorised devices, multiple faces, or leaving the interview tab). "
+    "Interview terminated automatically: more than 5 cheating/proctoring flags "
+    "received (unauthorised devices, suspicious answers, multiple faces, or "
+    "leaving the interview tab). "
     "Please contact your recruiter to reschedule."
 )
 
@@ -135,6 +139,16 @@ def count_warnings(events: List[Any]) -> int:
     return total
 
 
+def count_cheating_flags(events: List[Any]) -> int:
+    """Count all hard proctoring and content-integrity flags."""
+    total = 0
+    for ev in events:
+        et = str(ev.get("event_type") if isinstance(ev, dict) else getattr(ev, "event_type", "") or "").lower()
+        if et in CHEATING_FLAG_TYPES:
+            total += 1
+    return total
+
+
 def should_terminate(warning_count: int, limit: int = MAX_WARNINGS) -> bool:
     """True when warnings exceed the auto-close threshold (> limit)."""
     try:
@@ -145,8 +159,8 @@ def should_terminate(warning_count: int, limit: int = MAX_WARNINGS) -> bool:
 
 def termination_reason(warning_count: int, limit: int = MAX_WARNINGS) -> str:
     return (
-        f"Interview terminated automatically: {warning_count} proctoring warnings "
-        f"received (limit is {limit} without termination; closed on warning "
+        f"Interview terminated automatically: {warning_count} cheating/proctoring flags "
+        f"received (limit is {limit} without termination; closed on flag "
         f"{limit + 1}). Unauthorised devices, multiple faces, or leaving the "
         f"interview tab trigger warnings. Please contact your recruiter to reschedule."
     )

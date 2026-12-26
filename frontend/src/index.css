@@ -175,6 +175,54 @@ body {
   border-color: var(--card-border-hover);
 }
 
+/* Live interview surface: a quiet, high-focus frame around the conversation. */
+.interview-stage {
+  position: relative;
+  isolation: isolate;
+}
+
+.interview-stage::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: -5rem -8rem auto;
+  height: 22rem;
+  pointer-events: none;
+  background: radial-gradient(circle at 30% 10%, color-mix(in srgb, var(--accent) 18%, transparent), transparent 56%);
+  opacity: .55;
+}
+
+.interview-header {
+  background: color-mix(in srgb, var(--card-solid) 92%, var(--accent-subtle));
+}
+
+.interview-brand-mark {
+  box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent-subtle) 55%, transparent);
+}
+
+.interview-question-card {
+  position: relative;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--card-solid) 96%, var(--accent-subtle));
+}
+
+.interview-question-card::after {
+  content: '';
+  position: absolute;
+  width: 16rem;
+  height: 16rem;
+  right: -7rem;
+  top: -7rem;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--accent-border) 55%, transparent);
+  box-shadow: 0 0 0 2.5rem color-mix(in srgb, var(--accent-subtle) 28%, transparent), 0 0 0 5rem color-mix(in srgb, var(--accent-subtle) 12%, transparent);
+  pointer-events: none;
+}
+
+.live-status-dot {
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--success-subtle) 80%, transparent);
+}
+
 /* ===== Subtle inner surface used for nested tiles ===== */
 .tile {
   background: var(--overlay-light);

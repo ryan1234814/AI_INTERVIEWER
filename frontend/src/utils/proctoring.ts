@@ -35,8 +35,8 @@ export const DEVICE_LABELS = new Set([
 
 export const PHONE_LABELS = new Set(['cell phone']);
 
-/** Policy: interview auto-closes after MORE than this many warnings (i.e. on 7th). */
-export const MAX_WARNINGS = 6;
+/** Policy: interview auto-closes after MORE than five cheating/proctoring flags. */
+export const MAX_WARNINGS = 5;
 
 export function warningsRemaining(warnings: number, max = MAX_WARNINGS): number {
   return Math.max(max - Math.max(0, Math.floor(Number(warnings) || 0)), 0);

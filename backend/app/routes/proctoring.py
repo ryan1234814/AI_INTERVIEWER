@@ -52,10 +52,9 @@ async def report_proctor_event(interview_id: int, payload: ProctorEventIn,
     db.commit()
     db.refresh(ev)
     is_warn = proctor_svc.is_warning(ev.event_type)
-    warnings = db.query(models.ProctorEvent).filter(
-        models.ProctorEvent.interview_id == interview_id,
-        models.ProctorEvent.event_type.in_(list(proctor_svc.WARNING_TYPES)),
-    ).count()
+    events = db.query(models.ProctorEvent).filter(models.ProctorEvent.interview_id == interview_id).all()
+    warnings = proctor_svc.count_cheating_flags(events)
+    camera_warnings = proctor_svc.count_warnings(events)
     terminated = proctor_svc.should_terminate(warnings)
     reason = None
     if terminated:
@@ -66,6 +65,8 @@ async def report_proctor_event(interview_id: int, payload: ProctorEventIn,
     return {"id": ev.id, "event_type": ev.event_type,
             "is_warning": is_warn,
             "warnings": warnings,
+            "camera_warnings": camera_warnings,
+            "cheating_flags": warnings,
             "warnings_remaining": max(proctor_svc.MAX_WARNINGS - warnings, 0),
             "terminated": terminated,
             "reason": reason}
@@ -81,6 +82,8 @@ async def get_proctor_summary(interview_id: int, db: Session = Depends(get_db)):
     summary = proctor_svc.summarize_events(events)
     summary["interview_id"] = interview_id
     summary["max_warnings"] = proctor_svc.MAX_WARNINGS
-    summary["terminated"] = interview.status == "terminated" or proctor_svc.should_terminate(summary["warnings"])
-    summary["reason"] = proctor_svc.termination_reason(summary["warnings"]) if summary["terminated"] else None
+    summary["cheating_flags"] = proctor_svc.count_cheating_flags(events)
+    summary["max_cheating_flags"] = proctor_svc.MAX_WARNINGS
+    summary["terminated"] = interview.status == "terminated" or proctor_svc.should_terminate(summary["cheating_flags"])
+    summary["reason"] = proctor_svc.termination_reason(summary["cheating_flags"]) if summary["terminated"] else None
     return summary

@@ -677,19 +677,20 @@ const InterviewSession: React.FC<Props> = ({ interviewId }) => {
   const terminated = terminatedReason !== null;
 
   return (
-    <div className="max-w-5xl mx-auto space-y-4">
+    <div className="interview-stage max-w-5xl mx-auto space-y-4">
       {/* Session header */}
-      <div className="panel rounded-xl p-4 flex flex-wrap items-center justify-between gap-4">
+      <div className="interview-header panel rounded-2xl p-4 md:p-5 flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-3">
           <div
-            className="w-9 h-9 rounded-lg flex items-center justify-center"
+            className="interview-brand-mark w-10 h-10 rounded-xl flex items-center justify-center"
             style={{ background: 'var(--accent-subtle)', border: '1px solid var(--accent-border)' }}
           >
             <Bot className="w-4.5 h-4.5" style={{ color: 'var(--accent-text)' }} />
           </div>
           <div>
-            <h3 className="font-semibold text-[15px] leading-tight">{interviewDetail?.job?.title || 'AI Interview'}</h3>
-            <p className="text-xs mt-0.5 flex items-center gap-1.5" style={{ color: 'var(--foreground-tertiary)' }}>
+            <p className="label-eyebrow mb-1">Live interview · {textMode ? 'Text mode' : 'Voice mode'}</p>
+            <h3 className="font-display text-2xl leading-none">{interviewDetail?.job?.title || 'AI Interview'}</h3>
+            <p className="text-xs mt-2 flex items-center gap-1.5" style={{ color: 'var(--foreground-tertiary)' }}>
               <ShieldCheck className="w-3 h-3" style={{ color: 'var(--success)' }} />
               Secure session
               {interviewDetail?.candidate?.name && (
@@ -720,7 +721,7 @@ const InterviewSession: React.FC<Props> = ({ interviewId }) => {
               color: connected ? 'var(--success)' : 'var(--danger)',
             }}
           >
-            <span className="w-1.5 h-1.5 rounded-full" style={{ background: connected ? 'var(--success)' : 'var(--danger)' }} />
+            <span className="live-status-dot w-1.5 h-1.5 rounded-full" style={{ background: connected ? 'var(--success)' : 'var(--danger)' }} />
             {status.toUpperCase()}
           </span>
         </div>
@@ -769,7 +770,7 @@ const InterviewSession: React.FC<Props> = ({ interviewId }) => {
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         {/* Main interaction area */}
         <div className="lg:col-span-2">
-          <div className="panel rounded-xl p-6 md:p-8 min-h-[420px] flex flex-col">
+          <div className="interview-question-card panel rounded-2xl p-6 md:p-9 min-h-[420px] flex flex-col">
             <div className="flex-1 space-y-6">
               {/* Question */}
               <div className="space-y-3">
@@ -790,7 +791,7 @@ const InterviewSession: React.FC<Props> = ({ interviewId }) => {
                   initial={{ opacity: 0, y: 6 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ duration: 0.25 }}
-                  className="text-xl md:text-2xl font-medium leading-relaxed"
+                  className="text-xl md:text-3xl font-display leading-[1.18] tracking-[-0.02em] max-w-3xl"
                 >
                   {currentQuestion}
                 </motion.p>
