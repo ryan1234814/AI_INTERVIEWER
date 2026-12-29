@@ -27,7 +27,7 @@ function AppContent() {
   return (
     <div className="min-h-screen flex flex-col" style={{ background: 'var(--background)' }}>
       {/* Header */}
-      <header className="sticky top-0 z-50 border-b" style={{ background: 'color-mix(in srgb, var(--background-secondary) 94%, transparent)', borderColor: 'var(--card-border)', backdropFilter: 'blur(12px)' }}>
+      <header className="app-header sticky top-0 z-50 border-b" style={{ background: 'color-mix(in srgb, var(--background-secondary) 94%, transparent)', borderColor: 'var(--card-border)', backdropFilter: 'blur(12px)' }}>
         <div className="max-w-7xl mx-auto px-5 lg:px-8 h-[68px] flex items-center justify-between">
           {/* Logo — typographic masthead instead of an icon tile */}
           <Link to="/" className="flex items-center gap-3 leading-none">
@@ -88,7 +88,7 @@ function AppContent() {
         </div>
       </header>
 
-      <main className="flex-1 max-w-7xl w-full mx-auto px-6 py-8">
+      <main className="app-main flex-1 max-w-7xl w-full mx-auto px-6 py-8">
         <Routes>
           <Route path="/" element={<Home />} />
           <Route
@@ -116,7 +116,7 @@ function AppContent() {
       </main>
 
       {/* Footer */}
-      <footer className="border-t mt-16" style={{ borderColor: 'var(--border-subtle)' }}>
+      <footer className="app-footer border-t mt-16" style={{ borderColor: 'var(--border-subtle)' }}>
         <div className="max-w-7xl mx-auto px-6 py-8">
           <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
             <div className="flex items-baseline gap-2">

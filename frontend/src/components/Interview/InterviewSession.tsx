@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Mic, MicOff, Send, MessageSquare, ShieldCheck, AlertCircle, AlertTriangle, Loader2, Volume2, Download, Check, Bot, User, Repeat, Ban } from 'lucide-react';
+import { Mic, MicOff, Send, MessageSquare, ShieldCheck, AlertCircle, AlertTriangle, Loader2, Volume2, Download, Check, Bot, User, Repeat, Ban, Maximize2, Minimize2 } from 'lucide-react';
 import { useWebSocket } from '../../hooks/useWebSocket';
 import { useSpeechSynthesis } from '../../hooks/useSpeechSynthesis';
 import { getInterview, downloadReport, reportProctorEvent } from '../../services/api';
@@ -43,6 +43,7 @@ const InterviewSession: React.FC<Props> = ({ interviewId }) => {
   const [integrityFlags, setIntegrityFlags] = useState<IntegrityFlagEntry[]>([]);
   const [flagBanner, setFlagBanner] = useState<string | null>(null);
   const [thinkingMode, setThinkingMode] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
   const isCompletedRef = useRef(false);
   const terminatedRef = useRef(false);
 
@@ -60,6 +61,34 @@ const InterviewSession: React.FC<Props> = ({ interviewId }) => {
   const whisperLowRef = useRef(0);
   const whisperTotalRef = useRef(0);
   const audioFlaggedRef = useRef({ early: false, background: false });
+
+  // Full-screen mode while the interview is live: hide the site header/footer
+  // via a body class and try to enter browser fullscreen as well.
+  useEffect(() => {
+    document.body.classList.add('interview-fullscreen');
+    const sync = () => setIsFullscreen(Boolean(document.fullscreenElement));
+    document.addEventListener('fullscreenchange', sync);
+    sync();
+    if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+      // May be blocked without a user gesture; the CSS full-screen layout still applies.
+      document.documentElement.requestFullscreen().catch(() => undefined);
+    }
+    return () => {
+      document.body.classList.remove('interview-fullscreen');
+      document.removeEventListener('fullscreenchange', sync);
+      if (document.fullscreenElement) {
+        document.exitFullscreen().catch(() => undefined);
+      }
+    };
+  }, []);
+
+  const toggleFullscreen = useCallback(() => {
+    if (document.fullscreenElement) {
+      document.exitFullscreen().catch(() => undefined);
+    } else if (document.documentElement.requestFullscreen) {
+      document.documentElement.requestFullscreen().catch(() => undefined);
+    }
+  }, []);
 
   // Load interview details on mount
   useEffect(() => {
@@ -718,6 +747,15 @@ const InterviewSession: React.FC<Props> = ({ interviewId }) => {
         </div>
 
         <div className="flex items-center gap-2.5">
+          <button
+            onClick={toggleFullscreen}
+            className="icon-btn"
+            title={isFullscreen ? 'Exit full screen' : 'Enter full screen'}
+            aria-label={isFullscreen ? 'Exit full screen' : 'Enter full screen'}
+          >
+            {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+          </button>
+
           <button
             onClick={() => setTextMode(!textMode)}
             className="icon-btn"

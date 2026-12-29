@@ -181,6 +181,25 @@ body {
   isolation: isolate;
 }
 
+/* Full-screen mode while an interview is live: hide site chrome and let the
+   interview fill the viewport. InterviewSession adds/removes the body class. */
+body.interview-fullscreen .app-header,
+body.interview-fullscreen .app-footer {
+  display: none;
+}
+
+body.interview-fullscreen .app-main {
+  max-width: none;
+  padding: 0;
+}
+
+body.interview-fullscreen .interview-stage {
+  max-width: 1600px;
+  margin: 0 auto;
+  padding: 1.25rem;
+  min-height: 100vh;
+}
+
 .interview-stage::before {
   content: '';
   position: absolute;
